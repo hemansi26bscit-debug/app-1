@@ -4,6 +4,26 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [7831998] - 2026-12-24 14:29:00 IST
+
+- **Progression**: `ad6474e` --> `3799142` --> `7831998`
+- **Old Commit Hash**: `ad6474e` (changelog commit: `3799142`)
+- **New Commit Hash**: `7831998`
+- **Timestamp (IST)**: `2026-12-24 14:29:00 IST`
+- **Commit Message**: `feat(applications): add poster application management and review notes`
+
+### Progression Summary
+Added `review_note` and `status_updated_at` columns to `job_applications` (with safe `ALTER TABLE` migration) and `GET /api/poster/applications?status=...&jobId=...` with per-status breakdown counts.
+Added status transition guards preventing posters from modifying `Withdrawn` applications and preventing applicants from withdrawing `Accepted`, `Rejected`, or already `Withdrawn` applications.
+Built the **Manage Applicants** panel inside **My Jobs** (status/job filters, counts, review note input, update button), displayed employer notes in **Applications**, and verified all 83 `node:test` cases pass in 2.37 s.
+
+### Keylogger Report
+Latest local log file is `setup/keylogger/Windows/logs/2026-12-24__14-13-27.log` (981 bytes, last modified `2026-12-24 14:28:30 IST`).
+It grew by 371 bytes since the previous commit checkpoint (`ad6474e`, 610 bytes).
+Raw keylog contents were not parsed automatically because `python` is unavailable on this machine.
+
+---
+
 ## [ad6474e] - 2026-12-24 14:26:00 IST
 
 - **Progression**: `90f651a` --> `b842256` --> `ad6474e`
