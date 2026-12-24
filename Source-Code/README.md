@@ -68,6 +68,19 @@ Responses:
 - `200 OK`: authenticated `user` and `tokenExpiresAt`.
 - `401 Unauthorized`: missing, malformed, tampered, or expired JWT.
 
+### `GET / PUT / PATCH /api/profile`
+Header: `Authorization: Bearer <jwt>`.
+Views or updates the authenticated user's profile (`name`, `phone`, `headline`, `location`, `skills`, `bio`). `email` is read-only. Returns `409 Conflict` if changing to another user's phone number.
+
+### `GET / PUT / PATCH /api/users/:id/profile`
+Header: `Authorization: Bearer <jwt>`.
+- `GET`: returns full profile for the owner, or public-only profile (no `email`/`phone`) for another user.
+- `PUT` / `PATCH`: strictly enforced ownership — returns `403 Forbidden` if `:id` does not match the authenticated user.
+
+### `GET / POST /api/messages` and `PUT / PATCH / DELETE /api/messages/:id`
+Header: `Authorization: Bearer <jwt>`.
+Lists profile messages with an `isOwner` flag, creates new messages (`1–500` chars), and enforces strict ownership on edits and deletes (`403 Forbidden` if another user attempts to edit or delete someone else's message).
+
 ## Security Controls
 
 - Password hashing with `crypto.scrypt` (`N=16384, r=8, p=1`, unique 16-byte random salt, constant-time verification via `timingSafeEqual`).

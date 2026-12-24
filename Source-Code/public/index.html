@@ -3,18 +3,23 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Jobora — Sign in or Create Account</title>
+  <title>Jobora — Career Portal</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <main class="page">
-    <section class="auth-card" aria-labelledby="page-title">
+  <main class="page" id="page-container">
+    <section class="auth-card" id="main-card" aria-labelledby="page-title">
       <header class="brand">
-        <div class="logo-mark" aria-hidden="true">J</div>
-        <div>
-          <p class="brand-name">Jobora</p>
-          <p class="brand-tagline">Secure career portal</p>
+        <div class="brand-left">
+          <div class="logo-mark" aria-hidden="true">J</div>
+          <div>
+            <p class="brand-name">Jobora</p>
+            <p class="brand-tagline">Secure career portal</p>
+          </div>
         </div>
+        <button type="button" id="header-signout-btn" class="inline-btn" hidden>
+          Sign out
+        </button>
       </header>
 
       <div class="tabs" id="auth-tabs" role="tablist" aria-label="Authentication mode">
@@ -47,6 +52,7 @@
 
       <div id="form-banner" class="banner" role="alert" hidden></div>
 
+      <!-- Login Form -->
       <form id="login-form" novalidate autocomplete="on" role="tabpanel" aria-labelledby="tab-login">
         <div class="field">
           <label for="login-email">Email address</label>
@@ -92,6 +98,7 @@
         </button>
       </form>
 
+      <!-- Register Form -->
       <form id="register-form" novalidate autocomplete="on" hidden role="tabpanel" aria-labelledby="tab-register">
         <div class="field">
           <label for="name">Full name</label>
@@ -173,20 +180,150 @@
         </button>
       </form>
 
-      <section id="success-panel" class="success-panel" hidden aria-live="polite">
+      <!-- Post-registration panel -->
+      <section id="registered-panel" class="success-panel" hidden aria-live="polite">
         <div class="success-badge" aria-hidden="true">&#10003;</div>
-        <h2 id="success-title">Account created</h2>
-        <p id="success-summary"></p>
-        <div id="session-details" class="session-details" hidden>
-          <p><strong>Phone:</strong> <span id="session-phone"></span></p>
-          <p><strong>Session expires:</strong> <span id="session-expiry"></span></p>
-        </div>
-        <button type="button" id="verify-session-btn" class="secondary-btn" hidden>
-          Verify session
-        </button>
-        <button type="button" id="register-another" class="secondary-btn">
+        <h2>Account created</h2>
+        <p id="registered-summary"></p>
+        <button type="button" id="go-to-login-btn" class="secondary-btn">
           Sign in now
         </button>
+      </section>
+
+      <!-- Authenticated Workspace (Profile & Messages) -->
+      <section id="workspace-panel" hidden>
+        <div class="tabs" role="tablist" aria-label="Workspace sections">
+          <button
+            type="button"
+            id="tab-profile"
+            class="tab-btn active"
+            role="tab"
+            aria-selected="true"
+            aria-controls="profile-view"
+          >
+            My Profile
+          </button>
+          <button
+            type="button"
+            id="tab-messages"
+            class="tab-btn"
+            role="tab"
+            aria-selected="false"
+            aria-controls="messages-view"
+          >
+            Messages
+          </button>
+        </div>
+
+        <!-- Profile View & Edit -->
+        <div id="profile-view" role="tabpanel" aria-labelledby="tab-profile">
+          <form id="profile-form" novalidate>
+            <div class="field-grid">
+              <div class="field">
+                <label for="profile-name">Full name</label>
+                <input id="profile-name" name="name" type="text" maxlength="100" required />
+                <p class="error-text" id="profile-name-error" role="alert"></p>
+              </div>
+              <div class="field">
+                <label for="profile-phone">Phone number</label>
+                <input id="profile-phone" name="phone" type="tel" maxlength="25" required />
+                <p class="error-text" id="profile-phone-error" role="alert"></p>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="profile-email">Email address (read-only)</label>
+              <input id="profile-email" type="email" readonly />
+            </div>
+
+            <div class="field-grid">
+              <div class="field">
+                <label for="profile-headline">Headline</label>
+                <input
+                  id="profile-headline"
+                  name="headline"
+                  type="text"
+                  maxlength="120"
+                  placeholder="e.g. Junior Software Developer"
+                />
+                <p class="error-text" id="profile-headline-error" role="alert"></p>
+              </div>
+              <div class="field">
+                <label for="profile-location">Location</label>
+                <input
+                  id="profile-location"
+                  name="location"
+                  type="text"
+                  maxlength="100"
+                  placeholder="e.g. Bengaluru, India"
+                />
+                <p class="error-text" id="profile-location-error" role="alert"></p>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="profile-skills">Skills</label>
+              <input
+                id="profile-skills"
+                name="skills"
+                type="text"
+                maxlength="300"
+                placeholder="e.g. JavaScript, SQL, REST APIs"
+              />
+              <p class="error-text" id="profile-skills-error" role="alert"></p>
+            </div>
+
+            <div class="field">
+              <label for="profile-bio">About / bio</label>
+              <textarea
+                id="profile-bio"
+                name="bio"
+                rows="3"
+                maxlength="500"
+                placeholder="Write a short summary about your experience and career goals."
+              ></textarea>
+              <p class="error-text" id="profile-bio-error" role="alert"></p>
+            </div>
+
+            <p class="meta-line" id="profile-meta"></p>
+
+            <div class="button-row">
+              <button type="submit" id="save-profile-btn" class="submit-btn">
+                Save profile
+              </button>
+              <button type="button" id="verify-session-btn" class="secondary-btn">
+                Verify session
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Messages View (Users can only edit/delete their own messages) -->
+        <div id="messages-view" hidden role="tabpanel" aria-labelledby="tab-messages">
+          <form id="message-form" novalidate class="message-composer">
+            <div class="field">
+              <label for="new-message-content">Post a message</label>
+              <textarea
+                id="new-message-content"
+                name="content"
+                rows="2"
+                maxlength="500"
+                placeholder="Share a status update or note..."
+                required
+              ></textarea>
+              <p class="error-text" id="new-message-content-error" role="alert"></p>
+            </div>
+            <button type="submit" id="post-message-btn" class="submit-btn">
+              Post message
+            </button>
+          </form>
+
+          <p class="hint-text ownership-note">
+            You can only edit or delete messages that you posted.
+          </p>
+
+          <div id="messages-list" class="messages-list" aria-live="polite"></div>
+        </div>
       </section>
     </section>
   </main>

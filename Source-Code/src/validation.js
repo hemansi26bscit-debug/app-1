@@ -197,6 +197,109 @@ function validateLoginInput(payload) {
   };
 }
 
+function validateOptionalText(value, fieldLabel, maxLength) {
+  if (value === undefined || value === null) {
+    return { valid: true, provided: false, value: '', error: null };
+  }
+  if (typeof value !== 'string') {
+    return {
+      valid: false,
+      provided: true,
+      value: '',
+      error: `${fieldLabel} must be text.`,
+    };
+  }
+  const normalized = value.trim();
+  if (normalized.length > maxLength) {
+    return {
+      valid: false,
+      provided: true,
+      value: normalized,
+      error: `${fieldLabel} must be ${maxLength} characters or fewer.`,
+    };
+  }
+  return { valid: true, provided: true, value: normalized, error: null };
+}
+
+function validateProfileUpdateInput(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return {
+      valid: false,
+      errors: { form: 'Request body must be a JSON object.' },
+      data: null,
+    };
+  }
+
+  const errors = {};
+  const data = {};
+
+  if (payload.name !== undefined) {
+    const nameCheck = validateName(payload.name);
+    if (!nameCheck.valid) errors.name = nameCheck.error;
+    else data.name = nameCheck.value;
+  }
+
+  if (payload.phone !== undefined) {
+    const phoneCheck = validatePhone(payload.phone);
+    if (!phoneCheck.valid) errors.phone = phoneCheck.error;
+    else data.phone = phoneCheck.value;
+  }
+
+  for (const [key, label, maxLen] of [
+    ['headline', 'Headline', 120],
+    ['bio', 'Bio', 500],
+    ['location', 'Location', 100],
+    ['skills', 'Skills', 300],
+  ]) {
+    const check = validateOptionalText(payload[key], label, maxLen);
+    if (!check.valid) errors[key] = check.error;
+    else if (check.provided) data[key] = check.value;
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return { valid: false, errors, data: null };
+  }
+
+  if (Object.keys(data).length === 0) {
+    return {
+      valid: false,
+      errors: { form: 'Provide at least one profile field to update.' },
+      data: null,
+    };
+  }
+
+  return { valid: true, errors: {}, data };
+}
+
+function validateMessageInput(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return {
+      valid: false,
+      errors: { form: 'Request body must be a JSON object.' },
+      data: null,
+    };
+  }
+
+  if (typeof payload.content !== 'string' || payload.content.trim().length === 0) {
+    return {
+      valid: false,
+      errors: { content: 'Message content is required.' },
+      data: null,
+    };
+  }
+
+  const content = payload.content.trim();
+  if (content.length > 500) {
+    return {
+      valid: false,
+      errors: { content: 'Message must be 500 characters or fewer.' },
+      data: null,
+    };
+  }
+
+  return { valid: true, errors: {}, data: { content } };
+}
+
 module.exports = {
   normalizeName,
   normalizeEmail,
@@ -207,4 +310,6 @@ module.exports = {
   validatePassword,
   validateRegistrationInput,
   validateLoginInput,
+  validateProfileUpdateInput,
+  validateMessageInput,
 };

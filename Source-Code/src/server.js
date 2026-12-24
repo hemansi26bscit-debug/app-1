@@ -7,6 +7,7 @@ const path = require('node:path');
 const { loadConfig } = require('./config');
 const { openDatabase } = require('./db');
 const { createAuthService } = require('./authService');
+const { createProfileService } = require('./profileService');
 const { applySecurityHeaders, createRateLimiter, readJsonBody } = require('./security');
 const { extractBearerToken, verifyJwt } = require('./jwt');
 
@@ -83,6 +84,7 @@ function createApp(overrides = {}) {
     audience: config.jwtAudience,
   };
   const authService = createAuthService(db, jwtConfig);
+  const profileService = createProfileService(db);
   const checkRegisterRateLimit = createRateLimiter({
     max: config.rateLimitMax,
     windowMs: config.rateLimitWindowMs,
@@ -91,6 +93,43 @@ function createApp(overrides = {}) {
     max: config.rateLimitMax,
     windowMs: config.rateLimitWindowMs,
   });
+
+  function authenticateRequest(req, res) {
+    const extracted = extractBearerToken(req.headers.authorization);
+    if (!extracted.ok) {
+      res.setHeader('WWW-Authenticate', 'Bearer');
+      sendJson(res, 401, { error: extracted.error, code: 'MISSING_TOKEN' });
+      return null;
+    }
+
+    const verification = verifyJwt(extracted.token, jwtConfig.secret, {
+      issuer: jwtConfig.issuer,
+      audience: jwtConfig.audience,
+    });
+    if (!verification.valid) {
+      res.setHeader('WWW-Authenticate', 'Bearer error="invalid_token"');
+      sendJson(res, 401, {
+        error: verification.error,
+        code: verification.code,
+      });
+      return null;
+    }
+
+    const user = authService.getUserById(verification.payload.sub);
+    if (!user) {
+      res.setHeader('WWW-Authenticate', 'Bearer error="invalid_token"');
+      sendJson(res, 401, {
+        error: 'Account no longer exists.',
+        code: 'USER_NOT_FOUND',
+      });
+      return null;
+    }
+
+    return {
+      user,
+      tokenExpiresAt: new Date(verification.payload.exp * 1000).toISOString(),
+    };
+  }
 
   const server = http.createServer(async (req, res) => {
     applySecurityHeaders(res);
@@ -213,40 +252,168 @@ function createApp(overrides = {}) {
         return;
       }
 
-      const extracted = extractBearerToken(req.headers.authorization);
-      if (!extracted.ok) {
-        res.setHeader('WWW-Authenticate', 'Bearer');
-        sendJson(res, 401, { error: extracted.error, code: 'MISSING_TOKEN' });
-        return;
-      }
-
-      const verification = verifyJwt(extracted.token, jwtConfig.secret, {
-        issuer: jwtConfig.issuer,
-        audience: jwtConfig.audience,
-      });
-      if (!verification.valid) {
-        res.setHeader('WWW-Authenticate', 'Bearer error="invalid_token"');
-        sendJson(res, 401, {
-          error: verification.error,
-          code: verification.code,
-        });
-        return;
-      }
-
-      const user = authService.getUserById(verification.payload.sub);
-      if (!user) {
-        res.setHeader('WWW-Authenticate', 'Bearer error="invalid_token"');
-        sendJson(res, 401, {
-          error: 'Account no longer exists.',
-          code: 'USER_NOT_FOUND',
-        });
-        return;
-      }
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
 
       sendJson(res, 200, {
-        user,
-        tokenExpiresAt: new Date(verification.payload.exp * 1000).toISOString(),
+        user: auth.user,
+        tokenExpiresAt: auth.tokenExpiresAt,
       });
+      return;
+    }
+
+    if (url.pathname === '/api/profile') {
+      if (!['GET', 'PUT', 'PATCH'].includes(req.method)) {
+        res.setHeader('Allow', 'GET, PUT, PATCH');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      if (req.method === 'GET') {
+        const result = profileService.getProfile(auth.user.id, auth.user.id);
+        sendJson(res, result.status, result.ok ? { profile: result.profile, isOwner: true } : { error: result.error });
+        return;
+      }
+
+      let body;
+      try {
+        body = await readJsonBody(req, config.maxBodyBytes);
+      } catch (err) {
+        if (err.statusCode === 413) res.setHeader('Connection', 'close');
+        sendJson(res, err.statusCode || 400, { error: err.message });
+        return;
+      }
+
+      const result = profileService.updateProfile(auth.user.id, auth.user.id, body);
+      sendJson(
+        res,
+        result.status,
+        result.ok
+          ? { message: 'Profile updated successfully.', profile: result.profile }
+          : { error: result.error, fields: result.fields }
+      );
+      return;
+    }
+
+    const userProfileMatch = url.pathname.match(/^\/api\/users\/([^/]+)\/profile$/);
+    if (userProfileMatch) {
+      if (!['GET', 'PUT', 'PATCH'].includes(req.method)) {
+        res.setHeader('Allow', 'GET, PUT, PATCH');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      const targetId = userProfileMatch[1];
+      if (req.method === 'GET') {
+        const result = profileService.getProfile(targetId, auth.user.id);
+        sendJson(
+          res,
+          result.status,
+          result.ok ? { profile: result.profile, isOwner: result.isOwner } : { error: result.error }
+        );
+        return;
+      }
+
+      let body;
+      try {
+        body = await readJsonBody(req, config.maxBodyBytes);
+      } catch (err) {
+        if (err.statusCode === 413) res.setHeader('Connection', 'close');
+        sendJson(res, err.statusCode || 400, { error: err.message });
+        return;
+      }
+
+      const result = profileService.updateProfile(auth.user.id, targetId, body);
+      sendJson(
+        res,
+        result.status,
+        result.ok
+          ? { message: 'Profile updated successfully.', profile: result.profile }
+          : { error: result.error, fields: result.fields }
+      );
+      return;
+    }
+
+    if (url.pathname === '/api/messages') {
+      if (!['GET', 'POST'].includes(req.method)) {
+        res.setHeader('Allow', 'GET, POST');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      if (req.method === 'GET') {
+        sendJson(res, 200, { messages: profileService.listMessages(auth.user.id) });
+        return;
+      }
+
+      let body;
+      try {
+        body = await readJsonBody(req, config.maxBodyBytes);
+      } catch (err) {
+        if (err.statusCode === 413) res.setHeader('Connection', 'close');
+        sendJson(res, err.statusCode || 400, { error: err.message });
+        return;
+      }
+
+      const result = profileService.createMessage(auth.user.id, body);
+      sendJson(
+        res,
+        result.status,
+        result.ok
+          ? { message: 'Message posted successfully.', item: result.message }
+          : { error: result.error, fields: result.fields }
+      );
+      return;
+    }
+
+    const messageItemMatch = url.pathname.match(/^\/api\/messages\/([^/]+)$/);
+    if (messageItemMatch) {
+      if (!['PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+        res.setHeader('Allow', 'PUT, PATCH, DELETE');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      const messageId = messageItemMatch[1];
+      if (req.method === 'DELETE') {
+        const result = profileService.deleteMessage(auth.user.id, messageId);
+        sendJson(
+          res,
+          result.status,
+          result.ok ? { message: 'Message deleted successfully.' } : { error: result.error }
+        );
+        return;
+      }
+
+      let body;
+      try {
+        body = await readJsonBody(req, config.maxBodyBytes);
+      } catch (err) {
+        if (err.statusCode === 413) res.setHeader('Connection', 'close');
+        sendJson(res, err.statusCode || 400, { error: err.message });
+        return;
+      }
+
+      const result = profileService.updateMessage(auth.user.id, messageId, body);
+      sendJson(
+        res,
+        result.status,
+        result.ok
+          ? { message: 'Message updated successfully.', item: result.message }
+          : { error: result.error, fields: result.fields }
+      );
       return;
     }
 
