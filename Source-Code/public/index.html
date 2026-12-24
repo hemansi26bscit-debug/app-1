@@ -823,31 +823,71 @@
           </form>
         </div>
 
-        <!-- Messages View (Users can only edit/delete their own messages) -->
+        <!-- Messages View (Private Poster↔Applicant Conversations + Public Profile Updates) -->
         <div id="messages-view" hidden role="tabpanel" aria-labelledby="tab-messages">
-          <form id="message-form" novalidate class="message-composer">
-            <div class="field">
-              <label for="new-message-content">Post a message</label>
-              <textarea
-                id="new-message-content"
-                name="content"
-                rows="2"
-                maxlength="500"
-                placeholder="Share a status update or note..."
-                required
-              ></textarea>
-              <p class="error-text" id="new-message-content-error" role="alert"></p>
+          <section class="dashboard-section" aria-labelledby="dm-heading">
+            <div class="section-header">
+              <h2 id="dm-heading">Private job conversations</h2>
+              <span class="result-count" id="conversations-count"></span>
             </div>
-            <button type="submit" id="post-message-btn" class="submit-btn">
-              Post message
-            </button>
-          </form>
+            <p class="hint-text ownership-note">
+              Only the job poster and applicant can read or send messages in a conversation. Email and phone remain private.
+            </p>
+            <div class="messaging-layout">
+              <div id="conversations-list" class="conversations-list" aria-live="polite"></div>
+              <div id="conversation-thread" class="detail-card conversation-thread" hidden>
+                <div class="section-header">
+                  <div>
+                    <h3 id="thread-title">Conversation</h3>
+                    <p class="job-company" id="thread-subtitle"></p>
+                  </div>
+                  <button type="button" id="close-thread-btn" class="inline-btn">Close</button>
+                </div>
+                <div id="dm-messages-list" class="dm-messages-list" aria-live="polite"></div>
+                <form id="dm-form" class="search-bar" style="margin-top: 10px;" novalidate>
+                  <input
+                    id="dm-input"
+                    type="text"
+                    maxlength="1000"
+                    placeholder="Write a private message..."
+                    aria-label="Private message"
+                    required
+                  />
+                  <button type="submit" id="dm-send-btn" class="action-btn primary">Send</button>
+                </form>
+                <p class="error-text" id="dm-input-error" role="alert"></p>
+              </div>
+            </div>
+          </section>
 
-          <p class="hint-text ownership-note">
-            You can only edit or delete messages that you posted.
-          </p>
+          <section class="dashboard-section" aria-labelledby="public-updates-heading">
+            <div class="section-header">
+              <h2 id="public-updates-heading">Public updates</h2>
+            </div>
+            <form id="message-form" novalidate class="message-composer">
+              <div class="field">
+                <label for="new-message-content">Post an update</label>
+                <textarea
+                  id="new-message-content"
+                  name="content"
+                  rows="2"
+                  maxlength="500"
+                  placeholder="Share a status update or note..."
+                  required
+                ></textarea>
+                <p class="error-text" id="new-message-content-error" role="alert"></p>
+              </div>
+              <button type="submit" id="post-message-btn" class="submit-btn">
+                Post message
+              </button>
+            </form>
 
-          <div id="messages-list" class="messages-list" aria-live="polite"></div>
+            <p class="hint-text ownership-note">
+              You can only edit or delete messages that you posted.
+            </p>
+
+            <div id="messages-list" class="messages-list" aria-live="polite"></div>
+          </section>
         </div>
       </section>
     </section>

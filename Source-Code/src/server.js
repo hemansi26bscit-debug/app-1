@@ -9,6 +9,7 @@ const { openDatabase } = require('./db');
 const { createAuthService } = require('./authService');
 const { createProfileService } = require('./profileService');
 const { createNotificationService } = require('./notificationService');
+const { createMessagingService } = require('./messagingService');
 const { createJobService } = require('./jobService');
 const { applySecurityHeaders, createRateLimiter, readJsonBody } = require('./security');
 const { extractBearerToken, verifyJwt } = require('./jwt');
@@ -88,6 +89,7 @@ function createApp(overrides = {}) {
   const authService = createAuthService(db, jwtConfig);
   const profileService = createProfileService(db);
   const notificationService = createNotificationService(db);
+  const messagingService = createMessagingService(db, notificationService);
   const jobService = createJobService(db, notificationService);
   const checkRegisterRateLimit = createRateLimiter({
     max: config.rateLimitMax,
@@ -771,6 +773,107 @@ function createApp(overrides = {}) {
         result.ok
           ? { message: 'Notification deleted.', unreadCount: result.unreadCount }
           : { error: result.error }
+      );
+      return;
+    }
+
+    const appConvMatch = url.pathname.match(/^\/api\/applications\/([^/]+)\/conversation$/);
+    if (appConvMatch) {
+      if (req.method !== 'POST') {
+        res.setHeader('Allow', 'POST');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      const result = messagingService.getOrCreateConversationForApplication(
+        auth.user.id,
+        appConvMatch[1]
+      );
+      sendJson(
+        res,
+        result.status,
+        result.ok ? { conversation: result.conversation } : { error: result.error }
+      );
+      return;
+    }
+
+    if (url.pathname === '/api/conversations') {
+      if (req.method !== 'GET') {
+        res.setHeader('Allow', 'GET');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      sendJson(res, 200, messagingService.listConversations(auth.user.id));
+      return;
+    }
+
+    const convMessagesMatch = url.pathname.match(/^\/api\/conversations\/([^/]+)\/messages$/);
+    if (convMessagesMatch) {
+      if (!['GET', 'POST'].includes(req.method)) {
+        res.setHeader('Allow', 'GET, POST');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      const convId = convMessagesMatch[1];
+      if (req.method === 'GET') {
+        const result = messagingService.getConversationMessages(auth.user.id, convId);
+        sendJson(
+          res,
+          result.status,
+          result.ok
+            ? { conversation: result.conversation, messages: result.messages }
+            : { error: result.error }
+        );
+        return;
+      }
+
+      let body;
+      try {
+        body = await readJsonBody(req, config.maxBodyBytes);
+      } catch (err) {
+        if (err.statusCode === 413) res.setHeader('Connection', 'close');
+        sendJson(res, err.statusCode || 400, { error: err.message });
+        return;
+      }
+
+      const result = messagingService.sendDirectMessage(auth.user, convId, body);
+      sendJson(
+        res,
+        result.status,
+        result.ok
+          ? { message: 'Message sent.', item: result.message }
+          : { error: result.error, fields: result.fields }
+      );
+      return;
+    }
+
+    const dmItemMatch = url.pathname.match(/^\/api\/direct-messages\/([^/]+)$/);
+    if (dmItemMatch) {
+      if (req.method !== 'DELETE') {
+        res.setHeader('Allow', 'DELETE');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      const result = messagingService.deleteDirectMessage(auth.user.id, dmItemMatch[1]);
+      sendJson(
+        res,
+        result.status,
+        result.ok ? { message: 'Message deleted.' } : { error: result.error }
       );
       return;
     }

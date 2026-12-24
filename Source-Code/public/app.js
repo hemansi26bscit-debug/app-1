@@ -120,6 +120,16 @@ const saveProfileBtn = document.getElementById('save-profile-btn');
 const verifySessionBtn = document.getElementById('verify-session-btn');
 
 // Messages elements
+const conversationsCount = document.getElementById('conversations-count');
+const conversationsList = document.getElementById('conversations-list');
+const conversationThread = document.getElementById('conversation-thread');
+const threadTitle = document.getElementById('thread-title');
+const threadSubtitle = document.getElementById('thread-subtitle');
+const closeThreadBtn = document.getElementById('close-thread-btn');
+const dmMessagesList = document.getElementById('dm-messages-list');
+const dmForm = document.getElementById('dm-form');
+const dmInput = document.getElementById('dm-input');
+const dmSendBtn = document.getElementById('dm-send-btn');
 const messageForm = document.getElementById('message-form');
 const newMessageInput = document.getElementById('new-message-content');
 const postMessageBtn = document.getElementById('post-message-btn');
@@ -182,6 +192,7 @@ let selectedLocation = 'All';
 let currentQuery = '';
 let activeDetailJobId = null;
 let editingJobId = null;
+let activeConversationId = null;
 let lastListTab = 'home';
 let cachedMyJobs = [];
 
@@ -1201,6 +1212,16 @@ async function loadPosterApplications() {
         card.appendChild(controls);
       }
 
+      const msgRow = document.createElement('div');
+      msgRow.className = 'message-actions';
+      const msgBtn = document.createElement('button');
+      msgBtn.type = 'button';
+      msgBtn.className = 'action-btn';
+      msgBtn.textContent = 'Message applicant';
+      msgBtn.addEventListener('click', () => openApplicationConversation(app.id));
+      msgRow.appendChild(msgBtn);
+      card.appendChild(msgRow);
+
       posterApplicationsList.appendChild(card);
     }
   } catch {
@@ -1293,6 +1314,13 @@ async function loadApplications() {
       viewBtn.addEventListener('click', () => openJobDetail(app.jobId));
       actions.appendChild(viewBtn);
 
+      const msgPosterBtn = document.createElement('button');
+      msgPosterBtn.type = 'button';
+      msgPosterBtn.className = 'action-btn';
+      msgPosterBtn.textContent = 'Message poster';
+      msgPosterBtn.addEventListener('click', () => openApplicationConversation(app.id));
+      actions.appendChild(msgPosterBtn);
+
       if (!['Withdrawn', 'Accepted', 'Rejected'].includes(app.status)) {
         const withdrawBtn = document.createElement('button');
         withdrawBtn.type = 'button';
@@ -1341,6 +1369,7 @@ function formatNotificationType(type) {
   if (type === 'NEW_JOB') return 'New Job';
   if (type === 'NEW_APPLICATION') return 'Application';
   if (type === 'APPLICATION_STATUS') return 'Status Update';
+  if (type === 'DIRECT_MESSAGE') return 'Message';
   return 'Alert';
 }
 
@@ -1470,7 +1499,151 @@ async function loadProfile(showVerifiedBanner = false) {
   }
 }
 
+async function openApplicationConversation(applicationId) {
+  setBanner('');
+  try {
+    const { response, data } = await apiFetch(
+      `/api/applications/${applicationId}/conversation`,
+      { method: 'POST' }
+    );
+    if (response.status === 401) {
+      await handleUnauthorized(data);
+      return;
+    }
+    if (!response.ok) {
+      setBanner(data.error || 'Could not open private conversation.');
+      return;
+    }
+    activeConversationId = data.conversation.id;
+    switchWorkspaceTab('messages');
+    await openConversationThread(activeConversationId);
+  } catch {
+    setBanner('Network error while opening conversation.');
+  }
+}
+
+async function loadConversations() {
+  try {
+    const { response, data } = await apiFetch('/api/conversations');
+    if (response.status === 401) {
+      await handleUnauthorized(data);
+      return;
+    }
+    if (!response.ok) return;
+
+    const list = data.conversations || [];
+    conversationsCount.textContent =
+      data.totalUnread > 0
+        ? `${list.length} threads · ${data.totalUnread} unread`
+        : `${list.length} threads`;
+    conversationsList.textContent = '';
+
+    if (list.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'empty-state';
+      empty.textContent =
+        'No private job conversations yet. Use "Message poster" or "Message applicant" on an application.';
+      conversationsList.appendChild(empty);
+      return;
+    }
+
+    for (const conv of list) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `conv-item${activeConversationId === conv.id ? ' active' : ''}`;
+
+      const top = document.createElement('div');
+      top.className = 'job-card-top';
+      const title = document.createElement('span');
+      title.className = 'message-author';
+      title.textContent = `${conv.counterpart.name} (${conv.counterpart.role})`;
+      const badge = document.createElement('span');
+      badge.className = `status-pill ${conv.unreadCount > 0 ? 'submitted' : ''}`;
+      badge.textContent = conv.unreadCount > 0 ? `${conv.unreadCount} unread` : conv.applicationStatus;
+      top.append(title, badge);
+
+      const sub = document.createElement('p');
+      sub.className = 'job-company';
+      sub.style.margin = '4px 0 0';
+      sub.textContent = conv.lastMessagePreview
+        ? `${conv.jobTitle}: ${conv.lastMessagePreview}`
+        : `${conv.jobTitle} · ${conv.jobCompany}`;
+
+      btn.append(top, sub);
+      btn.addEventListener('click', () => openConversationThread(conv.id));
+      conversationsList.appendChild(btn);
+    }
+  } catch {
+    setBanner('Network error while loading conversations.');
+  }
+}
+
+async function openConversationThread(conversationId) {
+  setFieldError('dm-input', '');
+  try {
+    const { response, data } = await apiFetch(`/api/conversations/${conversationId}/messages`);
+    if (response.status === 401) {
+      await handleUnauthorized(data);
+      return;
+    }
+    if (!response.ok) {
+      setBanner(data.error || 'Could not load conversation messages.');
+      return;
+    }
+
+    activeConversationId = data.conversation.id;
+    conversationThread.hidden = false;
+    threadTitle.textContent = `${data.conversation.counterpart.name} (${data.conversation.counterpart.role})`;
+    threadSubtitle.textContent = `${data.conversation.jobTitle} · ${data.conversation.jobCompany}`;
+
+    dmMessagesList.textContent = '';
+    const msgs = data.messages || [];
+    if (msgs.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'empty-state';
+      empty.textContent = 'No messages yet. Say hello below!';
+      dmMessagesList.appendChild(empty);
+    } else {
+      for (const msg of msgs) {
+        const bubble = document.createElement('div');
+        bubble.className = `dm-bubble ${msg.isSelf ? 'self' : 'other'}`;
+
+        const text = document.createElement('div');
+        text.textContent = msg.body;
+
+        const meta = document.createElement('div');
+        meta.className = 'dm-meta';
+        const label = document.createElement('span');
+        label.textContent = `${msg.isSelf ? 'You' : msg.senderName} · ${new Date(msg.createdAt).toLocaleTimeString()}`;
+        meta.appendChild(label);
+
+        if (msg.isSelf) {
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'dm-delete-link';
+          del.textContent = 'Delete';
+          del.addEventListener('click', async () => {
+            const res = await apiFetch(`/api/direct-messages/${msg.id}`, { method: 'DELETE' });
+            if (res.response.ok) await openConversationThread(activeConversationId);
+          });
+          meta.appendChild(del);
+        }
+
+        bubble.append(text, meta);
+        dmMessagesList.appendChild(bubble);
+      }
+      dmMessagesList.scrollTop = dmMessagesList.scrollHeight;
+    }
+
+    await loadConversations();
+    await refreshUnreadBadge();
+  } catch {
+    setBanner('Network error while loading conversation.');
+  }
+}
+
 async function loadMessages() {
+  loadConversations();
   try {
     const { response, data } = await apiFetch('/api/messages');
     if (response.status === 401) {
@@ -2016,6 +2189,47 @@ profileForm.addEventListener('submit', async (event) => {
   }
 });
 
+closeThreadBtn.addEventListener('click', () => {
+  activeConversationId = null;
+  conversationThread.hidden = true;
+});
+
+dmForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!activeConversationId) return;
+  setFieldError('dm-input', '');
+  const bodyText = dmInput.value.trim();
+  if (!bodyText) {
+    setFieldError('dm-input', 'Message text is required.');
+    return;
+  }
+
+  dmSendBtn.disabled = true;
+  try {
+    const { response, data } = await apiFetch(
+      `/api/conversations/${activeConversationId}/messages`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ body: bodyText }),
+      }
+    );
+    if (response.status === 401) {
+      await handleUnauthorized(data);
+      return;
+    }
+    if (!response.ok) {
+      setFieldError('dm-input', data.fields?.body || data.error || 'Could not send message.');
+      return;
+    }
+    dmInput.value = '';
+    await openConversationThread(activeConversationId);
+  } catch {
+    setBanner('Network error while sending message.');
+  } finally {
+    dmSendBtn.disabled = false;
+  }
+});
+
 messageForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   setBanner('');
@@ -2080,6 +2294,8 @@ headerSignoutBtn.addEventListener('click', () => {
   selectedLocation = 'All';
   currentQuery = '';
   activeDetailJobId = null;
+  activeConversationId = null;
+  conversationThread.hidden = true;
   jobSearchInput.value = '';
   switchAuthMode('login');
   setBanner('You have signed out.', 'success');

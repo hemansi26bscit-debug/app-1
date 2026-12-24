@@ -535,6 +535,32 @@ function validateJobStatusInput(payload) {
   return { valid: true, errors: {}, data: { status: matched } };
 }
 
+function validateDirectMessageInput(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return {
+      valid: false,
+      errors: { form: 'Request body must be a JSON object.' },
+      data: null,
+    };
+  }
+  const rawBody = typeof payload.body === 'string' ? payload.body.trim() : '';
+  if (!rawBody) {
+    return {
+      valid: false,
+      errors: { body: 'Message text is required.' },
+      data: null,
+    };
+  }
+  if (rawBody.length > 1000) {
+    return {
+      valid: false,
+      errors: { body: 'Message must be 1000 characters or fewer.' },
+      data: null,
+    };
+  }
+  return { valid: true, errors: {}, data: { body: rawBody } };
+}
+
 module.exports = {
   JOB_CATEGORIES,
   WORK_MODES,
@@ -557,4 +583,5 @@ module.exports = {
   validateJobStatusInput,
   validateJobApplicationInput,
   validateApplicationStatusInput,
+  validateDirectMessageInput,
 };

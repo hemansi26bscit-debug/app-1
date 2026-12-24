@@ -102,6 +102,11 @@ Header: `Authorization: Bearer <jwt>`.
 - `POST /api/notifications/read-all`: marks all of the authenticated user's notifications as read.
 - `DELETE /api/notifications/:id`: deletes a notification (strictly owner-only, `403` otherwise).
 
+- `POST /api/applications/:id/conversation`: opens or retrieves the private conversation between the job poster and applicant (`403` for unrelated users).
+- `GET /api/conversations`: lists only conversations the authenticated user participates in (no `email`/`phone` exposed).
+- `GET / POST /api/conversations/:id/messages`: reads messages (marking incoming as read) or sends a validated private message (`1–1000` chars). Strictly participant-only (`403` otherwise); sends a privacy-safe `DIRECT_MESSAGE` notification without leaking message text.
+- `DELETE /api/direct-messages/:id`: sender-only delete (`403` otherwise).
+
 ## Security Controls
 
 - Password hashing with `crypto.scrypt` (`N=16384, r=8, p=1`, unique 16-byte random salt, constant-time verification via `timingSafeEqual`).
