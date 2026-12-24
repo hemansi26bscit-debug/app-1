@@ -4,6 +4,26 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [bca249d] - 2026-12-24 14:41:00 IST
+
+- **Progression**: `9593fe6` --> `ece3fa0` --> `bca249d`
+- **Old Commit Hash**: `9593fe6` (changelog commit: `ece3fa0`)
+- **New Commit Hash**: `bca249d`
+- **Timestamp (IST)**: `2026-12-24 14:41:00 IST`
+- **Commit Message**: `feat(notifications): add alerts for new jobs, applications, and status updates`
+
+### Progression Summary
+Added the `notifications` SQLite table and `Source-Code/src/notificationService.js`, hooking automatic creation for `NEW_JOB` (to other users), `NEW_APPLICATION` (to job poster), and `APPLICATION_STATUS` (status updates to applicant, withdrawals to poster).
+Wired ownership-enforced endpoints `GET /api/notifications`, `PATCH / POST /api/notifications/:id/read`, `POST /api/notifications/read-all`, and `DELETE /api/notifications/:id` in `server.js`.
+Added the header **Alerts** button with live unread badge and **Notifications** panel (`Unread only`, **Mark all read**, **View job**, **Mark read**, **Delete**) and verified all 95 `node:test` cases pass in 2.60 s.
+
+### Keylogger Report
+Latest local log file is `setup/keylogger/Windows/logs/2026-12-24__14-13-27.log` (2155 bytes, last modified `2026-12-24 14:40:02 IST`).
+It grew by 818 bytes since the previous commit checkpoint (`9593fe6`, 1337 bytes).
+Raw keylog contents were not parsed automatically because `python` is unavailable on this machine.
+
+---
+
 ## [9593fe6] - 2026-12-24 14:34:00 IST
 
 - **Progression**: `7831998` --> `bf76044` --> `9593fe6`
