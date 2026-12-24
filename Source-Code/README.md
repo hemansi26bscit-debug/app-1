@@ -92,8 +92,9 @@ Header: `Authorization: Bearer <jwt>`.
 - `DELETE /api/jobs/:id`: strictly enforced ownership — returns `403 Forbidden` unless the authenticated user posted the job.
 - `POST /api/jobs/:id/apply`: submits a job application with optional `coverNote` (<= 1000 chars). Prevents applying to own job (`400`) and duplicate applications (`409`).
 - `GET /api/jobs/:id/applications`: lists applicants for a job (poster only, `403` for non-owners).
-- `GET /api/applications`: lists the authenticated user's submitted applications and statuses.
-- `PATCH / PUT /api/applications/:id/status`: updates application status (`Submitted`, `Under Review`, `Shortlisted`, `Interview`, `Accepted`, `Rejected`, `Withdrawn`). Only the job poster can set employer statuses; only the applicant can set `Withdrawn`.
+- `GET /api/poster/applications?status=...&jobId=...`: lists all incoming applications across the authenticated poster's jobs with status breakdown counts.
+- `GET /api/applications`: lists the authenticated user's submitted applications, statuses, and employer `reviewNote`.
+- `PATCH / PUT /api/applications/:id/status`: updates application status and optional `reviewNote` (<= 500 chars), recording `statusUpdatedAt`. Only the job poster can set employer statuses (locked once `Withdrawn`); only the applicant can set `Withdrawn` (blocked if `Accepted`, `Rejected`, or already `Withdrawn`).
 
 ## Security Controls
 

@@ -510,6 +510,30 @@
           </form>
 
           <div id="my-jobs-list" class="messages-list" aria-live="polite"></div>
+
+          <section id="poster-applications-section" class="dashboard-section" style="margin-top: 28px;" aria-labelledby="poster-apps-heading">
+            <div class="section-header">
+              <h2 id="poster-apps-heading">Manage applicants</h2>
+              <span class="result-count" id="poster-apps-count"></span>
+            </div>
+            <div id="poster-app-stats" class="categories-bar" style="margin-bottom: 12px;"></div>
+            <div class="filters-grid poster-app-filters">
+              <select id="poster-app-status-filter" aria-label="Filter applicants by status">
+                <option value="All">All statuses</option>
+                <option value="Submitted">Submitted</option>
+                <option value="Under Review">Under Review</option>
+                <option value="Shortlisted">Shortlisted</option>
+                <option value="Interview">Interview</option>
+                <option value="Accepted">Accepted</option>
+                <option value="Rejected">Rejected</option>
+                <option value="Withdrawn">Withdrawn</option>
+              </select>
+              <select id="poster-app-job-filter" aria-label="Filter applicants by job">
+                <option value="All">All my jobs</option>
+              </select>
+            </div>
+            <div id="poster-applications-list" class="messages-list" aria-live="polite"></div>
+          </section>
         </div>
 
         <!-- My Applications View -->

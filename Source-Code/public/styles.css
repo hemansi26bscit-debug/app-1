@@ -821,3 +821,30 @@ select[aria-invalid="true"] {
   padding: 6px 10px;
   font-size: 0.85rem;
 }
+
+.poster-app-filters {
+  grid-template-columns: 1fr 1fr;
+}
+
+.status-update-controls {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 8px;
+  margin-top: 10px;
+  align-items: center;
+}
+
+@media (max-width: 640px) {
+  .status-update-controls {
+    grid-template-columns: 1fr;
+  }
+}
+
+.review-note-box {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  font-size: 0.85rem;
+  color: var(--muted);
+}

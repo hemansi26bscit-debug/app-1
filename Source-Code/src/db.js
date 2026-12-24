@@ -75,7 +75,9 @@ function openDatabase(dbPath) {
       user_id INTEGER NOT NULL,
       cover_note TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL DEFAULT 'Submitted',
+      review_note TEXT NOT NULL DEFAULT '',
       applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      status_updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
       UNIQUE(job_id, user_id),
       FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE,
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -84,6 +86,19 @@ function openDatabase(dbPath) {
     CREATE INDEX IF NOT EXISTS idx_job_applications_job_id ON job_applications(job_id);
     CREATE INDEX IF NOT EXISTS idx_job_applications_user_id ON job_applications(user_id);
   `);
+
+  // Safe migration for databases created before review_note/status_updated_at existed.
+  const existingAppColumns = new Set(
+    db.prepare('PRAGMA table_info(job_applications)').all().map((col) => col.name)
+  );
+  for (const [colName, colDef] of [
+    ['review_note', "TEXT NOT NULL DEFAULT ''"],
+    ['status_updated_at', "TEXT NOT NULL DEFAULT ''"],
+  ]) {
+    if (!existingAppColumns.has(colName)) {
+      db.exec(`ALTER TABLE job_applications ADD COLUMN ${colName} ${colDef};`);
+    }
+  }
 
   // Safe migration for databases created before contact/owner columns were added.
   const existingJobColumns = new Set(

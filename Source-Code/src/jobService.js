@@ -160,7 +160,7 @@ function createJobService(db) {
   `);
 
   const listUserApplicationsStmt = db.prepare(`
-    SELECT a.id, a.job_id, a.cover_note, a.status, a.applied_at,
+    SELECT a.id, a.job_id, a.cover_note, a.status, a.review_note, a.applied_at, a.status_updated_at,
            j.title, j.company, j.category, j.location, j.salary_range
     FROM job_applications a
     JOIN jobs j ON j.id = a.job_id
@@ -170,7 +170,7 @@ function createJobService(db) {
   `);
 
   const listJobApplicantsStmt = db.prepare(`
-    SELECT a.id, a.job_id, a.user_id, a.cover_note, a.status, a.applied_at,
+    SELECT a.id, a.job_id, a.user_id, a.cover_note, a.status, a.review_note, a.applied_at, a.status_updated_at,
            u.full_name AS applicant_name, u.email AS applicant_email,
            u.phone AS applicant_phone, u.headline AS applicant_headline,
            u.skills AS applicant_skills
@@ -182,7 +182,7 @@ function createJobService(db) {
   `);
 
   const findApplicationWithJobStmt = db.prepare(`
-    SELECT a.id, a.job_id, a.user_id, a.cover_note, a.status, a.applied_at,
+    SELECT a.id, a.job_id, a.user_id, a.cover_note, a.status, a.review_note, a.applied_at, a.status_updated_at,
            j.posted_by_user_id
     FROM job_applications a
     JOIN jobs j ON j.id = a.job_id
@@ -192,7 +192,9 @@ function createJobService(db) {
 
   const updateApplicationStatusStmt = db.prepare(`
     UPDATE job_applications
-    SET status = ?
+    SET status = ?,
+        review_note = ?,
+        status_updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
     WHERE id = ?
   `);
 
@@ -503,8 +505,81 @@ function createJobService(db) {
       salaryRange: row.salary_range,
       coverNote: row.cover_note,
       status: row.status,
+      reviewNote: row.review_note || '',
       appliedAt: row.applied_at,
+      statusUpdatedAt: row.status_updated_at || row.applied_at,
     }));
+  }
+
+  function listPosterApplications(authUserId, { status = '', jobId = '' } = {}) {
+    const ownerId = Number(authUserId);
+    const cleanStatus = typeof status === 'string' ? status.trim() : '';
+    const numericJobId = jobId !== '' && jobId !== undefined ? Number(jobId) : null;
+
+    const conditions = ['j.posted_by_user_id = ?'];
+    const params = [ownerId];
+
+    if (cleanStatus && cleanStatus.toLowerCase() !== 'all') {
+      conditions.push('LOWER(a.status) = LOWER(?)');
+      params.push(cleanStatus);
+    }
+
+    if (numericJobId !== null && Number.isInteger(numericJobId) && numericJobId > 0) {
+      conditions.push('a.job_id = ?');
+      params.push(numericJobId);
+    }
+
+    const sql = `
+      SELECT a.id, a.job_id, a.user_id, a.cover_note, a.status, a.review_note,
+             a.applied_at, a.status_updated_at,
+             j.title AS job_title, j.company AS job_company,
+             u.full_name AS applicant_name, u.email AS applicant_email,
+             u.phone AS applicant_phone, u.headline AS applicant_headline,
+             u.skills AS applicant_skills
+      FROM job_applications a
+      JOIN jobs j ON j.id = a.job_id
+      JOIN users u ON u.id = a.user_id
+      WHERE ${conditions.join(' AND ')}
+      ORDER BY a.id DESC
+      LIMIT 100
+    `;
+
+    const applications = db.prepare(sql).all(...params).map((row) => ({
+      id: row.id,
+      jobId: row.job_id,
+      jobTitle: row.job_title,
+      jobCompany: row.job_company,
+      applicantId: row.user_id,
+      name: row.applicant_name,
+      email: row.applicant_email,
+      phone: row.applicant_phone,
+      headline: row.applicant_headline || '',
+      skills: row.applicant_skills || '',
+      coverNote: row.cover_note,
+      status: row.status,
+      reviewNote: row.review_note || '',
+      appliedAt: row.applied_at,
+      statusUpdatedAt: row.status_updated_at || row.applied_at,
+    }));
+
+    const countsRows = db
+      .prepare(`
+        SELECT a.status, COUNT(*) AS count
+        FROM job_applications a
+        JOIN jobs j ON j.id = a.job_id
+        WHERE j.posted_by_user_id = ?
+        GROUP BY a.status
+      `)
+      .all(ownerId);
+
+    const statusCounts = { total: 0 };
+    for (const row of countsRows) {
+      const c = Number(row.count);
+      statusCounts[row.status] = c;
+      statusCounts.total += c;
+    }
+
+    return { applications, statusCounts };
   }
 
   function listJobApplicants(authUserId, jobId) {
@@ -538,7 +613,9 @@ function createJobService(db) {
       skills: row.applicant_skills || '',
       coverNote: row.cover_note,
       status: row.status,
+      reviewNote: row.review_note || '',
       appliedAt: row.applied_at,
+      statusUpdatedAt: row.status_updated_at || row.applied_at,
     }));
 
     return { ok: true, status: 200, applicants };
@@ -579,15 +656,36 @@ function createJobService(db) {
           error: 'Only the applicant can withdraw this application.',
         };
       }
-    } else if (!isPoster) {
-      return {
-        ok: false,
-        status: 403,
-        error: 'Only the job poster can update application status.',
-      };
+      if (['Withdrawn', 'Accepted', 'Rejected'].includes(appRow.status)) {
+        return {
+          ok: false,
+          status: 400,
+          error: `Cannot withdraw an application with status "${appRow.status}".`,
+        };
+      }
+    } else {
+      if (!isPoster) {
+        return {
+          ok: false,
+          status: 403,
+          error: 'Only the job poster can update application status.',
+        };
+      }
+      if (appRow.status === 'Withdrawn') {
+        return {
+          ok: false,
+          status: 400,
+          error: 'Cannot update a withdrawn application.',
+        };
+      }
     }
 
-    updateApplicationStatusStmt.run(nextStatus, id);
+    const nextReviewNote =
+      validation.data.reviewNote !== undefined
+        ? validation.data.reviewNote
+        : appRow.review_note || '';
+
+    updateApplicationStatusStmt.run(nextStatus, nextReviewNote, id);
     const updated = findApplicationWithJobStmt.get(id);
     return {
       ok: true,
@@ -597,7 +695,9 @@ function createJobService(db) {
         jobId: updated.job_id,
         coverNote: updated.cover_note,
         status: updated.status,
+        reviewNote: updated.review_note || '',
         appliedAt: updated.applied_at,
+        statusUpdatedAt: updated.status_updated_at || updated.applied_at,
       },
     };
   }
@@ -710,6 +810,7 @@ function createJobService(db) {
     deleteJob,
     applyToJob,
     listUserApplications,
+    listPosterApplications,
     listJobApplicants,
     updateApplicationStatus,
     getDashboardData,

@@ -89,6 +89,11 @@ const myJobsList = document.getElementById('my-jobs-list');
 const editJobForm = document.getElementById('edit-job-form');
 const cancelEditJobBtn = document.getElementById('cancel-edit-job-btn');
 const saveEditJobBtn = document.getElementById('save-edit-job-btn');
+const posterAppsCount = document.getElementById('poster-apps-count');
+const posterAppStats = document.getElementById('poster-app-stats');
+const posterAppStatusFilter = document.getElementById('poster-app-status-filter');
+const posterAppJobFilter = document.getElementById('poster-app-job-filter');
+const posterApplicationsList = document.getElementById('poster-applications-list');
 
 // Applications elements
 const applicationsCount = document.getElementById('applications-count');
@@ -166,6 +171,7 @@ let currentQuery = '';
 let activeDetailJobId = null;
 let editingJobId = null;
 let lastListTab = 'home';
+let cachedMyJobs = [];
 
 const EDIT_JOB_ERROR_MAP = {
   title: 'edit-job-title',
@@ -868,8 +874,12 @@ async function loadMyJobs() {
     }
 
     const jobs = data.jobs || [];
+    cachedMyJobs = jobs;
     myJobsCount.textContent = `${jobs.length} posted`;
     myJobsList.textContent = '';
+
+    renderPosterJobFilter(jobs);
+    await loadPosterApplications();
 
     if (jobs.length === 0) {
       const empty = document.createElement('p');
@@ -975,6 +985,165 @@ async function loadMyJobs() {
   }
 }
 
+function renderPosterJobFilter(jobs) {
+  const prev = posterAppJobFilter.value || 'All';
+  posterAppJobFilter.textContent = '';
+  const allOpt = document.createElement('option');
+  allOpt.value = 'All';
+  allOpt.textContent = 'All my jobs';
+  posterAppJobFilter.appendChild(allOpt);
+  for (const job of jobs) {
+    const opt = document.createElement('option');
+    opt.value = String(job.id);
+    opt.textContent = `${job.title} (${job.applicationsCount})`;
+    posterAppJobFilter.appendChild(opt);
+  }
+  if ([...posterAppJobFilter.options].some((o) => o.value === prev)) {
+    posterAppJobFilter.value = prev;
+  } else {
+    posterAppJobFilter.value = 'All';
+  }
+}
+
+async function loadPosterApplications() {
+  const params = new URLSearchParams();
+  const statusVal = posterAppStatusFilter.value || 'All';
+  const jobVal = posterAppJobFilter.value || 'All';
+  if (statusVal !== 'All') params.set('status', statusVal);
+  if (jobVal !== 'All') params.set('jobId', jobVal);
+  const suffix = params.toString() ? `?${params.toString()}` : '';
+
+  try {
+    const { response, data } = await apiFetch(`/api/poster/applications${suffix}`);
+    if (response.status === 401) {
+      await handleUnauthorized(data);
+      return;
+    }
+    if (!response.ok) {
+      setBanner(data.error || 'Failed to load incoming applications.');
+      return;
+    }
+
+    const apps = data.applications || [];
+    const counts = data.statusCounts || { total: 0 };
+    posterAppsCount.textContent = `${apps.length} shown · ${counts.total || 0} total`;
+
+    posterAppStats.textContent = '';
+    for (const [label, val] of [
+      ['Total', counts.total || 0],
+      ['Submitted', counts.Submitted || 0],
+      ['Under Review', counts['Under Review'] || 0],
+      ['Shortlisted', counts.Shortlisted || 0],
+      ['Interview', counts.Interview || 0],
+      ['Accepted', counts.Accepted || 0],
+      ['Rejected', counts.Rejected || 0],
+      ['Withdrawn', counts.Withdrawn || 0],
+    ]) {
+      const chip = document.createElement('span');
+      chip.className = 'job-badge';
+      chip.textContent = `${label}: ${val}`;
+      posterAppStats.appendChild(chip);
+    }
+
+    posterApplicationsList.textContent = '';
+    if (apps.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'empty-state';
+      empty.textContent = 'No applications match the selected filters.';
+      posterApplicationsList.appendChild(empty);
+      return;
+    }
+
+    for (const app of apps) {
+      const card = document.createElement('article');
+      card.className = 'message-card';
+
+      const top = document.createElement('div');
+      top.className = 'job-card-top';
+
+      const info = document.createElement('div');
+      const title = document.createElement('p');
+      title.className = 'message-author';
+      title.style.margin = '0 0 2px';
+      title.textContent = app.headline
+        ? `${app.name} · ${app.headline}`
+        : app.name;
+      const meta = document.createElement('p');
+      meta.className = 'message-time';
+      meta.style.margin = '0';
+      meta.textContent = `${app.jobTitle} (${app.jobCompany}) · ${app.email} · ${app.phone}`;
+      info.append(title, meta);
+
+      const pill = document.createElement('span');
+      pill.className = `status-pill ${statusClassName(app.status)}`;
+      pill.textContent = app.status;
+      top.append(info, pill);
+      card.appendChild(top);
+
+      if (app.coverNote) {
+        const note = document.createElement('p');
+        note.className = 'message-body';
+        note.style.marginTop = '8px';
+        note.textContent = `Cover note: ${app.coverNote}`;
+        card.appendChild(note);
+      }
+
+      if (app.status === 'Withdrawn') {
+        const withdrawnNote = document.createElement('p');
+        withdrawnNote.className = 'hint-text';
+        withdrawnNote.textContent = 'Applicant withdrew this application (status locked).';
+        card.appendChild(withdrawnNote);
+      } else {
+        const controls = document.createElement('div');
+        controls.className = 'status-update-controls';
+
+        const noteInput = document.createElement('input');
+        noteInput.type = 'text';
+        noteInput.maxLength = 500;
+        noteInput.value = app.reviewNote || '';
+        noteInput.placeholder = 'Optional review note for applicant...';
+        noteInput.setAttribute('aria-label', `Review note for ${app.name}`);
+
+        const select = document.createElement('select');
+        select.setAttribute('aria-label', `Status for ${app.name}`);
+        for (const st of EMPLOYER_STATUS_OPTIONS) {
+          const opt = document.createElement('option');
+          opt.value = st;
+          opt.textContent = st;
+          select.appendChild(opt);
+        }
+        select.value = app.status;
+
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'action-btn primary';
+        saveBtn.textContent = 'Update';
+        saveBtn.addEventListener('click', async () => {
+          saveBtn.disabled = true;
+          const res = await apiFetch(`/api/applications/${app.id}/status`, {
+            method: 'PATCH',
+            body: JSON.stringify({ status: select.value, reviewNote: noteInput.value }),
+          });
+          saveBtn.disabled = false;
+          if (!res.response.ok) {
+            setBanner(res.data.fields?.reviewNote || res.data.error || 'Could not update application.');
+            return;
+          }
+          setBanner(`Updated ${app.name} to ${select.value}.`, 'success');
+          await loadPosterApplications();
+        });
+
+        controls.append(noteInput, select, saveBtn);
+        card.appendChild(controls);
+      }
+
+      posterApplicationsList.appendChild(card);
+    }
+  } catch {
+    setBanner('Network error while loading incoming applications.');
+  }
+}
+
 async function loadApplications() {
   try {
     const { response, data } = await apiFetch('/api/applications');
@@ -1040,6 +1209,16 @@ async function loadApplications() {
         card.appendChild(note);
       }
 
+      if (app.reviewNote) {
+        const feedback = document.createElement('p');
+        feedback.className = 'review-note-box';
+        const updatedStr = app.statusUpdatedAt
+          ? ` (${new Date(app.statusUpdatedAt).toLocaleString()})`
+          : '';
+        feedback.textContent = `Employer note${updatedStr}: ${app.reviewNote}`;
+        card.appendChild(feedback);
+      }
+
       const actions = document.createElement('div');
       actions.className = 'message-actions';
 
@@ -1050,7 +1229,7 @@ async function loadApplications() {
       viewBtn.addEventListener('click', () => openJobDetail(app.jobId));
       actions.appendChild(viewBtn);
 
-      if (app.status !== 'Withdrawn') {
+      if (!['Withdrawn', 'Accepted', 'Rejected'].includes(app.status)) {
         const withdrawBtn = document.createElement('button');
         withdrawBtn.type = 'button';
         withdrawBtn.className = 'action-btn danger';
@@ -1372,6 +1551,9 @@ cancelEditJobBtn.addEventListener('click', () => {
   editingJobId = null;
   editJobForm.hidden = true;
 });
+
+posterAppStatusFilter.addEventListener('change', () => loadPosterApplications());
+posterAppJobFilter.addEventListener('change', () => loadPosterApplications());
 
 editJobForm.addEventListener('submit', async (event) => {
   event.preventDefault();

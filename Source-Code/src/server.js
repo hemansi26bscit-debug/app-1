@@ -602,6 +602,23 @@ function createApp(overrides = {}) {
       return;
     }
 
+    if (url.pathname === '/api/poster/applications') {
+      if (req.method !== 'GET') {
+        res.setHeader('Allow', 'GET');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      const status = url.searchParams.get('status') || '';
+      const jobId = url.searchParams.get('jobId') || '';
+      const result = jobService.listPosterApplications(auth.user.id, { status, jobId });
+      sendJson(res, 200, result);
+      return;
+    }
+
     if (url.pathname === '/api/applications') {
       if (req.method !== 'GET') {
         res.setHeader('Allow', 'GET');

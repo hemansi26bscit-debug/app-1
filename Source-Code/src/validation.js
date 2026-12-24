@@ -482,18 +482,29 @@ function validateApplicationStatusInput(payload) {
       data: null,
     };
   }
+  const errors = {};
   const rawStatus = typeof payload.status === 'string' ? payload.status.trim() : '';
   const matched = APPLICATION_STATUSES.find(
     (s) => s.toLowerCase() === rawStatus.toLowerCase()
   );
   if (!matched) {
-    return {
-      valid: false,
-      errors: { status: `Select a valid status (${APPLICATION_STATUSES.join(', ')}).` },
-      data: null,
-    };
+    errors.status = `Select a valid status (${APPLICATION_STATUSES.join(', ')}).`;
   }
-  return { valid: true, errors: {}, data: { status: matched } };
+
+  const reviewNoteCheck = validateOptionalText(payload.reviewNote, 'Review note', 500);
+  if (!reviewNoteCheck.valid) {
+    errors.reviewNote = reviewNoteCheck.error;
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return { valid: false, errors, data: null };
+  }
+
+  const data = { status: matched };
+  if (reviewNoteCheck.provided) {
+    data.reviewNote = reviewNoteCheck.value;
+  }
+  return { valid: true, errors: {}, data };
 }
 
 module.exports = {
