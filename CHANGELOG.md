@@ -4,6 +4,26 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [81eba93] - 2026-12-24 13:12:00 IST
+
+- **Progression**: `a245235` --> `bc69295` --> `81eba93`
+- **Old Commit Hash**: `a245235` (changelog commit: `bc69295`)
+- **New Commit Hash**: `81eba93`
+- **Timestamp (IST)**: `2026-12-24 13:12:00 IST`
+- **Commit Message**: `feat(jobs): implement validated job posting with contact details`
+
+### Progression Summary
+Extended the `jobs` SQLite table with `contact_email`, `contact_phone`, and `posted_by_user_id` (with safe `ALTER TABLE` migration) and added `validateJobPostInput` in `Source-Code/src/validation.js`.
+Implemented authenticated `POST /api/jobs` (with duplicate `(title, company)` `409` prevention) and ownership-checked `DELETE /api/jobs/:id` (`403` for non-owners or seeded jobs) in `jobService.js` and `server.js`.
+Added the **Post a Job** navigation tab, form, and job-detail contact/delete controls in `public/`, updated `dashboard.test.js`, added `postJob.test.js`, and verified all 52 `node:test` cases pass in 2.10 s.
+
+### Keylogger Report
+Latest local log file is `setup/keylogger/Windows/logs/2026-12-24__13-00-54.log` (1102 bytes, last modified `2026-12-24 13:11:00 IST`).
+It grew by 873 bytes since the previous commit checkpoint (`a245235`, 229 bytes).
+Raw keylog contents were not parsed automatically because `python` is unavailable on this machine.
+
+---
+
 ## [a245235] - 2026-12-24 13:06:00 IST
 
 - **Progression**: `9067b0b` --> `ea1c723` --> `a245235`
