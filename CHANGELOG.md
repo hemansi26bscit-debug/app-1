@@ -4,6 +4,26 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [ad6474e] - 2026-12-24 14:26:00 IST
+
+- **Progression**: `90f651a` --> `b842256` --> `ad6474e`
+- **Old Commit Hash**: `90f651a` (changelog commit: `b842256`)
+- **New Commit Hash**: `ad6474e`
+- **Timestamp (IST)**: `2026-12-24 14:26:00 IST`
+- **Commit Message**: `feat(jobs): add My Jobs view, editing, and close/reopen management`
+
+### Progression Summary
+Added `GET /api/my-jobs` and ownership-enforced `PUT / PATCH /api/jobs/:id` in `Source-Code/src/jobService.js` and `server.js` so posters can edit details and close/reopen listings (`isActive`).
+Closed listings are hidden from public feeds and reject new applications (`400`) while staying visible to the poster for applicant review, reopening, or deletion.
+Built the **My Jobs** tab and edit form in `public/`, updated `dashboard.test.js`, added `myJobs.test.js`, and verified all 77 `node:test` cases pass in 2.59 s.
+
+### Keylogger Report
+Latest local log file is `setup/keylogger/Windows/logs/2026-12-24__14-13-27.log` (610 bytes, last modified `2026-12-24 14:25:16 IST`).
+It grew by 500 bytes since the previous commit checkpoint (`90f651a`, 110 bytes).
+Raw keylog contents were not parsed automatically because `python` is unavailable on this machine.
+
+---
+
 ## [90f651a] - 2026-12-24 14:21:00 IST
 
 - **Progression**: `2a65b3c` --> `a584b21` --> `90f651a`
