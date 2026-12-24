@@ -130,12 +130,18 @@ body {
   margin-bottom: 20px;
 }
 
-.tabs-5 {
-  grid-template-columns: repeat(5, 1fr);
+.tabs-6 {
+  grid-template-columns: repeat(6, 1fr);
 }
 
-@media (max-width: 680px) {
-  .tabs-5 {
+@media (max-width: 780px) {
+  .tabs-6 {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .tabs-6 {
     grid-template-columns: repeat(2, 1fr);
   }
 }
@@ -712,14 +718,106 @@ select[aria-invalid="true"] {
   line-height: 1.5;
 }
 
-.detail-footer {
+.detail-topbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 10px;
-  margin-top: 12px;
+  margin-bottom: 16px;
 }
 
-.detail-footer .meta-line {
-  margin: 0;
+.detail-hero {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.detail-title {
+  margin: 0 0 4px;
+  font-size: 1.45rem;
+}
+
+.detail-highlights {
+  margin-bottom: 14px;
+}
+
+.detail-stat-value {
+  margin: 4px 0 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.detail-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  margin-top: 14px;
+}
+
+.detail-card h3 {
+  margin: 0 0 10px;
+  font-size: 1rem;
+}
+
+.poster-info {
+  margin-bottom: 8px;
+}
+
+.poster-info p {
+  margin: 0 0 4px;
+  font-size: 0.92rem;
+}
+
+.poster-contact p {
+  margin: 4px 0 0;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.status-pill {
+  display: inline-block;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.status-pill.submitted,
+.status-pill.under-review {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
+.status-pill.shortlisted,
+.status-pill.interview,
+.status-pill.accepted {
+  color: var(--success);
+  background: var(--success-bg);
+  border-color: var(--success-border);
+}
+
+.status-pill.rejected,
+.status-pill.withdrawn {
+  color: var(--danger);
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+}
+
+.applicant-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.applicant-row select {
+  width: auto;
+  padding: 6px 10px;
+  font-size: 0.85rem;
 }

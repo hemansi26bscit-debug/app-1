@@ -192,7 +192,7 @@
 
       <!-- Authenticated Workspace (Home Dashboard, Profile & Messages) -->
       <section id="workspace-panel" hidden>
-        <nav class="tabs tabs-5" role="tablist" aria-label="Main navigation">
+        <nav class="tabs tabs-6" role="tablist" aria-label="Main navigation">
           <button
             type="button"
             id="tab-home"
@@ -222,6 +222,16 @@
             aria-controls="post-job-view"
           >
             Post a Job
+          </button>
+          <button
+            type="button"
+            id="tab-applications"
+            class="tab-btn"
+            role="tab"
+            aria-selected="false"
+            aria-controls="applications-view"
+          >
+            Applications
           </button>
           <button
             type="button"
@@ -302,24 +312,97 @@
             </form>
             <div id="available-jobs-list" class="jobs-list" aria-live="polite"></div>
           </section>
+        </div>
 
-          <aside id="job-detail-panel" class="job-detail-panel" hidden aria-live="polite">
-            <div class="section-header">
-              <h3 id="detail-job-title">Job title</h3>
-              <button type="button" id="close-job-detail-btn" class="inline-btn">Close</button>
+        <!-- Dedicated Detailed Job Page -->
+        <section id="job-detail-view" hidden aria-labelledby="detail-job-title">
+          <div class="detail-topbar">
+            <button type="button" id="close-job-detail-btn" class="inline-btn">
+              &larr; Back to jobs
+            </button>
+            <button type="button" id="delete-job-btn" class="action-btn danger" hidden>
+              Delete job
+            </button>
+          </div>
+
+          <div class="detail-hero">
+            <div>
+              <h2 id="detail-job-title" class="detail-title">Job title</h2>
+              <p class="job-company" id="detail-job-company"></p>
             </div>
-            <p class="job-company" id="detail-job-company"></p>
-            <div class="job-meta-row" id="detail-job-meta"></div>
+            <span class="job-badge" id="detail-job-category"></span>
+          </div>
+
+          <div class="stats-grid detail-highlights">
+            <article class="stat-card">
+              <p class="stat-label">Salary</p>
+              <p class="detail-stat-value" id="detail-job-salary"></p>
+            </article>
+            <article class="stat-card">
+              <p class="stat-label">Location</p>
+              <p class="detail-stat-value" id="detail-job-location"></p>
+            </article>
+            <article class="stat-card">
+              <p class="stat-label">Applications</p>
+              <p class="detail-stat-value" id="detail-job-app-count">0</p>
+            </article>
+          </div>
+
+          <div class="job-meta-row" id="detail-job-meta"></div>
+
+          <div class="detail-card">
+            <h3>Job description</h3>
             <p class="job-description" id="detail-job-description"></p>
             <div class="skill-chips" id="detail-job-skills"></div>
-            <div class="session-details" id="detail-job-contact"></div>
-            <div class="detail-footer">
-              <p class="meta-line" id="detail-job-posted"></p>
-              <button type="button" id="delete-job-btn" class="action-btn danger" hidden>
-                Delete job
+            <p class="meta-line" id="detail-job-posted"></p>
+          </div>
+
+          <div class="detail-card">
+            <h3>Poster information</h3>
+            <div id="detail-job-poster" class="poster-info"></div>
+            <div id="detail-job-contact" class="poster-contact"></div>
+          </div>
+
+          <div class="detail-card" id="apply-section">
+            <h3>Apply for this job</h3>
+            <div id="apply-status-box" class="banner success" hidden></div>
+            <p id="apply-owner-note" class="hint-text" hidden>
+              You posted this job listing. Review applicants below.
+            </p>
+            <form id="apply-form" novalidate>
+              <div class="field">
+                <label for="apply-cover-note">Cover note (optional)</label>
+                <textarea
+                  id="apply-cover-note"
+                  name="coverNote"
+                  rows="3"
+                  maxlength="1000"
+                  placeholder="Briefly share why you're a strong fit for this role."
+                ></textarea>
+                <p class="error-text" id="apply-cover-note-error" role="alert"></p>
+              </div>
+              <button type="submit" id="apply-submit-btn" class="submit-btn">
+                Apply now
               </button>
-            </div>
-          </aside>
+            </form>
+          </div>
+
+          <div class="detail-card" id="job-applicants-section" hidden>
+            <h3>Applicants</h3>
+            <div id="job-applicants-list" class="messages-list"></div>
+          </div>
+        </section>
+
+        <!-- My Applications View -->
+        <div id="applications-view" hidden role="tabpanel" aria-labelledby="tab-applications">
+          <div class="section-header">
+            <h2>My applications</h2>
+            <span class="result-count" id="applications-count"></span>
+          </div>
+          <p class="hint-text ownership-note">
+            Track the live status of every job you applied to. Duplicate applications are prevented automatically.
+          </p>
+          <div id="applications-list" class="messages-list" aria-live="polite"></div>
         </div>
 
         <!-- Post a Job -->

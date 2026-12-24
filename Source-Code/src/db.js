@@ -68,6 +68,21 @@ function openDatabase(dbPath) {
 
     CREATE INDEX IF NOT EXISTS idx_jobs_category ON jobs(category);
     CREATE INDEX IF NOT EXISTS idx_jobs_posted_at ON jobs(posted_at);
+
+    CREATE TABLE IF NOT EXISTS job_applications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      job_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      cover_note TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'Submitted',
+      applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      UNIQUE(job_id, user_id),
+      FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_job_applications_job_id ON job_applications(job_id);
+    CREATE INDEX IF NOT EXISTS idx_job_applications_user_id ON job_applications(user_id);
   `);
 
   // Safe migration for databases created before contact/owner columns were added.

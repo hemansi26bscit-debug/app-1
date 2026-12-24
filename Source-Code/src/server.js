@@ -510,6 +510,108 @@ function createApp(overrides = {}) {
       return;
     }
 
+    const jobApplyMatch = url.pathname.match(/^\/api\/jobs\/([^/]+)\/apply$/);
+    if (jobApplyMatch) {
+      if (req.method !== 'POST') {
+        res.setHeader('Allow', 'POST');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      let body = {};
+      if (req.headers['content-type']) {
+        try {
+          body = await readJsonBody(req, config.maxBodyBytes);
+        } catch (err) {
+          if (err.statusCode === 413) res.setHeader('Connection', 'close');
+          sendJson(res, err.statusCode || 400, { error: err.message });
+          return;
+        }
+      }
+
+      const result = jobService.applyToJob(auth.user.id, jobApplyMatch[1], body);
+      sendJson(
+        res,
+        result.status,
+        result.ok
+          ? {
+              message: 'Application submitted successfully.',
+              application: result.application,
+              job: result.job,
+            }
+          : { error: result.error, fields: result.fields }
+      );
+      return;
+    }
+
+    const jobApplicantsMatch = url.pathname.match(/^\/api\/jobs\/([^/]+)\/applications$/);
+    if (jobApplicantsMatch) {
+      if (req.method !== 'GET') {
+        res.setHeader('Allow', 'GET');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      const result = jobService.listJobApplicants(auth.user.id, jobApplicantsMatch[1]);
+      sendJson(
+        res,
+        result.status,
+        result.ok ? { applicants: result.applicants } : { error: result.error }
+      );
+      return;
+    }
+
+    if (url.pathname === '/api/applications') {
+      if (req.method !== 'GET') {
+        res.setHeader('Allow', 'GET');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      sendJson(res, 200, { applications: jobService.listUserApplications(auth.user.id) });
+      return;
+    }
+
+    const appStatusMatch = url.pathname.match(/^\/api\/applications\/([^/]+)\/status$/);
+    if (appStatusMatch) {
+      if (!['PATCH', 'PUT'].includes(req.method)) {
+        res.setHeader('Allow', 'PATCH, PUT');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      let body;
+      try {
+        body = await readJsonBody(req, config.maxBodyBytes);
+      } catch (err) {
+        if (err.statusCode === 413) res.setHeader('Connection', 'close');
+        sendJson(res, err.statusCode || 400, { error: err.message });
+        return;
+      }
+
+      const result = jobService.updateApplicationStatus(auth.user.id, appStatusMatch[1], body);
+      sendJson(
+        res,
+        result.status,
+        result.ok
+          ? { message: 'Application status updated.', application: result.application }
+          : { error: result.error, fields: result.fields }
+      );
+      return;
+    }
+
     if (url.pathname.startsWith('/api/')) {
       sendJson(res, 404, { error: 'API endpoint not found.' });
       return;

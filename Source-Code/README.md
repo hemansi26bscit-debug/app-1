@@ -85,9 +85,13 @@ Lists profile messages with an `isOwner` flag, creates new messages (`1–500` c
 Header: `Authorization: Bearer <jwt>`.
 - `GET /api/dashboard?category=...&location=...&q=...`: returns summary counts (`totalJobs`, `recentJobsCount`, `categoriesCount`, `locationsCount`, `matchingJobsCount`), category counts, location counts, 4 most recent jobs, and filtered available jobs.
 - `GET /api/jobs?category=...&location=...&q=...`: lists available jobs filtered safely via parameterized search, category, and location filters, along with `categories` and `locations` counts.
-- `GET /api/jobs/:id`: returns full job details including `contactEmail`, `contactPhone`, and `isOwner` (`400` on invalid ID, `404` if not found).
+- `GET /api/jobs/:id`: returns full job details including `poster`, `contactEmail`, `contactPhone`, `applicationsCount`, `hasApplied`, and `isOwner` (`400` on invalid ID, `404` if not found).
 - `POST /api/jobs`: creates a validated job listing (`title`, `company`, `category`, `location`, `salary`, `description`, `contactEmail`, optional `contactPhone`, `workMode`, `employmentType`, `experienceLevel`, `skills`). Returns `409 Conflict` on duplicate `(title, company)`.
 - `DELETE /api/jobs/:id`: strictly enforced ownership — returns `403 Forbidden` unless the authenticated user posted the job.
+- `POST /api/jobs/:id/apply`: submits a job application with optional `coverNote` (<= 1000 chars). Prevents applying to own job (`400`) and duplicate applications (`409`).
+- `GET /api/jobs/:id/applications`: lists applicants for a job (poster only, `403` for non-owners).
+- `GET /api/applications`: lists the authenticated user's submitted applications and statuses.
+- `PATCH / PUT /api/applications/:id/status`: updates application status (`Submitted`, `Under Review`, `Shortlisted`, `Interview`, `Accepted`, `Rejected`, `Withdrawn`). Only the job poster can set employer statuses; only the applicant can set `Withdrawn`.
 
 ## Security Controls
 

@@ -124,7 +124,9 @@ test('Jobora user login & JWT authentication', async (t) => {
     });
     assert.equal(badScheme.status, 401);
 
-    const tampered = `${issuedToken.slice(0, -1)}${issuedToken.endsWith('a') ? 'b' : 'a'}`;
+    const [h, p, s] = issuedToken.split('.');
+    const flipped = s[0] === 'A' ? 'B' : 'A';
+    const tampered = `${h}.${p}.${flipped}${s.slice(1)}`;
     const tamperedRes = await fetch(`${baseUrl}/api/auth/me`, {
       headers: { Authorization: `Bearer ${tampered}` },
     });

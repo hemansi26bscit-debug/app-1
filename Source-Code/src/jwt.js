@@ -75,7 +75,12 @@ function verifyJwt(token, secret, options = {}) {
   const payloadBuf = base64UrlDecode(encodedPayload);
   const providedSigBuf = base64UrlDecode(encodedSignature);
 
-  if (!headerBuf || !payloadBuf || !providedSigBuf) {
+  if (
+    !headerBuf ||
+    !payloadBuf ||
+    !providedSigBuf ||
+    base64UrlEncode(providedSigBuf) !== encodedSignature
+  ) {
     return { valid: false, code: 'MALFORMED_TOKEN', error: 'Invalid authentication token encoding.' };
   }
 

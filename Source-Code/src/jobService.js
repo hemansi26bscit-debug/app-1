@@ -1,6 +1,10 @@
 'use strict';
 
-const { validateJobPostInput } = require('./validation');
+const {
+  validateJobPostInput,
+  validateJobApplicationInput,
+  validateApplicationStatusInput,
+} = require('./validation');
 
 function escapeLike(value) {
   return value.replace(/[\\%_]/g, '\\$&');
@@ -11,6 +15,21 @@ function mapJob(row, viewerUserId = null) {
     viewerUserId !== null &&
     row.posted_by_user_id !== null &&
     Number(row.posted_by_user_id) === Number(viewerUserId);
+
+  const poster =
+    row.posted_by_user_id !== null && row.poster_name
+      ? {
+          id: row.posted_by_user_id,
+          name: row.poster_name,
+          headline: row.poster_headline || '',
+          isVerifiedEmployer: false,
+        }
+      : {
+          id: null,
+          name: `${row.company} Hiring Team`,
+          headline: 'Jobora Featured Employer',
+          isVerifiedEmployer: true,
+        };
 
   return {
     id: row.id,
@@ -32,6 +51,9 @@ function mapJob(row, viewerUserId = null) {
     contactEmail: row.contact_email || '',
     contactPhone: row.contact_phone || '',
     postedByUserId: row.posted_by_user_id ?? null,
+    poster,
+    applicationsCount: Number(row.applications_count ?? 0),
+    hasApplied: Boolean(row.has_applied),
     isOwner,
     postedAt: row.posted_at,
   };
@@ -63,10 +85,71 @@ function createJobService(db) {
   `);
 
   const findJobByIdStmt = db.prepare(`
-    SELECT *
+    SELECT j.*,
+           u.full_name AS poster_name,
+           u.headline AS poster_headline,
+           (SELECT COUNT(*) FROM job_applications a WHERE a.job_id = j.id) AS applications_count,
+           EXISTS(SELECT 1 FROM job_applications a WHERE a.job_id = j.id AND a.user_id = ?) AS has_applied
+    FROM jobs j
+    LEFT JOIN users u ON u.id = j.posted_by_user_id
+    WHERE j.id = ? AND j.is_active = 1
+    LIMIT 1
+  `);
+
+  const findRawJobByIdStmt = db.prepare(`
+    SELECT id, title, company, posted_by_user_id
     FROM jobs
     WHERE id = ? AND is_active = 1
     LIMIT 1
+  `);
+
+  const findApplicationStmt = db.prepare(`
+    SELECT id, job_id, user_id, cover_note, status, applied_at
+    FROM job_applications
+    WHERE job_id = ? AND user_id = ?
+    LIMIT 1
+  `);
+
+  const insertApplicationStmt = db.prepare(`
+    INSERT INTO job_applications (job_id, user_id, cover_note)
+    VALUES (?, ?, ?)
+  `);
+
+  const listUserApplicationsStmt = db.prepare(`
+    SELECT a.id, a.job_id, a.cover_note, a.status, a.applied_at,
+           j.title, j.company, j.category, j.location, j.salary_range
+    FROM job_applications a
+    JOIN jobs j ON j.id = a.job_id
+    WHERE a.user_id = ?
+    ORDER BY a.id DESC
+    LIMIT 100
+  `);
+
+  const listJobApplicantsStmt = db.prepare(`
+    SELECT a.id, a.job_id, a.user_id, a.cover_note, a.status, a.applied_at,
+           u.full_name AS applicant_name, u.email AS applicant_email,
+           u.phone AS applicant_phone, u.headline AS applicant_headline,
+           u.skills AS applicant_skills
+    FROM job_applications a
+    JOIN users u ON u.id = a.user_id
+    WHERE a.job_id = ?
+    ORDER BY a.id DESC
+    LIMIT 100
+  `);
+
+  const findApplicationWithJobStmt = db.prepare(`
+    SELECT a.id, a.job_id, a.user_id, a.cover_note, a.status, a.applied_at,
+           j.posted_by_user_id
+    FROM job_applications a
+    JOIN jobs j ON j.id = a.job_id
+    WHERE a.id = ?
+    LIMIT 1
+  `);
+
+  const updateApplicationStatusStmt = db.prepare(`
+    UPDATE job_applications
+    SET status = ?
+    WHERE id = ?
   `);
 
   const countActiveJobsStmt = db.prepare(`
@@ -150,11 +233,196 @@ function createJobService(db) {
     if (!Number.isInteger(id) || id <= 0) {
       return { ok: false, status: 400, error: 'Invalid job ID.' };
     }
-    const row = findJobByIdStmt.get(id);
+    const viewerParam = viewerUserId === null ? -1 : Number(viewerUserId);
+    const row = findJobByIdStmt.get(viewerParam, id);
     if (!row) {
       return { ok: false, status: 404, error: 'Job not found.' };
     }
     return { ok: true, status: 200, job: mapJob(row, viewerUserId) };
+  }
+
+  function applyToJob(authUserId, jobId, payload) {
+    const id = Number(jobId);
+    if (!Number.isInteger(id) || id <= 0) {
+      return { ok: false, status: 400, error: 'Invalid job ID.' };
+    }
+
+    const jobRow = findRawJobByIdStmt.get(id);
+    if (!jobRow) {
+      return { ok: false, status: 404, error: 'Job not found.' };
+    }
+
+    if (
+      jobRow.posted_by_user_id !== null &&
+      Number(jobRow.posted_by_user_id) === Number(authUserId)
+    ) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'You cannot apply to your own job listing.',
+      };
+    }
+
+    const validation = validateJobApplicationInput(payload);
+    if (!validation.valid) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Validation failed.',
+        fields: validation.errors,
+      };
+    }
+
+    const existing = findApplicationStmt.get(id, Number(authUserId));
+    if (existing) {
+      return {
+        ok: false,
+        status: 409,
+        error: 'You have already applied to this job.',
+      };
+    }
+
+    try {
+      const result = insertApplicationStmt.run(
+        id,
+        Number(authUserId),
+        validation.data.coverNote
+      );
+      const created = findApplicationStmt.get(id, Number(authUserId));
+      const updatedJob = findJobByIdStmt.get(Number(authUserId), id);
+      return {
+        ok: true,
+        status: 201,
+        application: {
+          id: created?.id ?? Number(result.lastInsertRowid),
+          jobId: id,
+          coverNote: created?.cover_note ?? validation.data.coverNote,
+          status: created?.status ?? 'Submitted',
+          appliedAt: created?.applied_at ?? new Date().toISOString(),
+        },
+        job: mapJob(updatedJob, authUserId),
+      };
+    } catch (err) {
+      const msg = String(err && err.message ? err.message : '');
+      if (msg.includes('UNIQUE constraint failed')) {
+        return {
+          ok: false,
+          status: 409,
+          error: 'You have already applied to this job.',
+        };
+      }
+      throw err;
+    }
+  }
+
+  function listUserApplications(authUserId) {
+    return listUserApplicationsStmt.all(Number(authUserId)).map((row) => ({
+      id: row.id,
+      jobId: row.job_id,
+      title: row.title,
+      company: row.company,
+      category: row.category,
+      location: row.location,
+      salaryRange: row.salary_range,
+      coverNote: row.cover_note,
+      status: row.status,
+      appliedAt: row.applied_at,
+    }));
+  }
+
+  function listJobApplicants(authUserId, jobId) {
+    const id = Number(jobId);
+    if (!Number.isInteger(id) || id <= 0) {
+      return { ok: false, status: 400, error: 'Invalid job ID.' };
+    }
+    const jobRow = findRawJobByIdStmt.get(id);
+    if (!jobRow) {
+      return { ok: false, status: 404, error: 'Job not found.' };
+    }
+    if (
+      jobRow.posted_by_user_id === null ||
+      Number(jobRow.posted_by_user_id) !== Number(authUserId)
+    ) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Only the job poster can view applicants for this listing.',
+      };
+    }
+
+    const applicants = listJobApplicantsStmt.all(id).map((row) => ({
+      id: row.id,
+      jobId: row.job_id,
+      applicantId: row.user_id,
+      name: row.applicant_name,
+      email: row.applicant_email,
+      phone: row.applicant_phone,
+      headline: row.applicant_headline || '',
+      skills: row.applicant_skills || '',
+      coverNote: row.cover_note,
+      status: row.status,
+      appliedAt: row.applied_at,
+    }));
+
+    return { ok: true, status: 200, applicants };
+  }
+
+  function updateApplicationStatus(authUserId, applicationId, payload) {
+    const id = Number(applicationId);
+    if (!Number.isInteger(id) || id <= 0) {
+      return { ok: false, status: 400, error: 'Invalid application ID.' };
+    }
+
+    const validation = validateApplicationStatusInput(payload);
+    if (!validation.valid) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Validation failed.',
+        fields: validation.errors,
+      };
+    }
+
+    const appRow = findApplicationWithJobStmt.get(id);
+    if (!appRow) {
+      return { ok: false, status: 404, error: 'Application not found.' };
+    }
+
+    const nextStatus = validation.data.status;
+    const isPoster =
+      appRow.posted_by_user_id !== null &&
+      Number(appRow.posted_by_user_id) === Number(authUserId);
+    const isApplicant = Number(appRow.user_id) === Number(authUserId);
+
+    if (nextStatus === 'Withdrawn') {
+      if (!isApplicant) {
+        return {
+          ok: false,
+          status: 403,
+          error: 'Only the applicant can withdraw this application.',
+        };
+      }
+    } else if (!isPoster) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Only the job poster can update application status.',
+      };
+    }
+
+    updateApplicationStatusStmt.run(nextStatus, id);
+    const updated = findApplicationWithJobStmt.get(id);
+    return {
+      ok: true,
+      status: 200,
+      application: {
+        id: updated.id,
+        jobId: updated.job_id,
+        coverNote: updated.cover_note,
+        status: updated.status,
+        appliedAt: updated.applied_at,
+      },
+    };
   }
 
   function createJob(authUser, payload) {
@@ -188,7 +456,7 @@ function createJobService(db) {
         Number(authUser.id),
         postedAt
       );
-      const created = findJobByIdStmt.get(result.lastInsertRowid);
+      const created = findJobByIdStmt.get(Number(authUser.id), result.lastInsertRowid);
       return {
         ok: true,
         status: 201,
@@ -213,7 +481,7 @@ function createJobService(db) {
     if (!Number.isInteger(id) || id <= 0) {
       return { ok: false, status: 400, error: 'Invalid job ID.' };
     }
-    const existing = findJobByIdStmt.get(id);
+    const existing = findRawJobByIdStmt.get(id);
     if (!existing) {
       return { ok: false, status: 404, error: 'Job not found.' };
     }
@@ -261,6 +529,10 @@ function createJobService(db) {
     getJobById,
     createJob,
     deleteJob,
+    applyToJob,
+    listUserApplications,
+    listJobApplicants,
+    updateApplicationStatus,
     getDashboardData,
   };
 }

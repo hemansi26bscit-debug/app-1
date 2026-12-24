@@ -438,10 +438,69 @@ function validateJobPostInput(payload, defaultCompany = '') {
   };
 }
 
+function validateJobApplicationInput(payload) {
+  if (payload === undefined || payload === null) {
+    return { valid: true, errors: {}, data: { coverNote: '' } };
+  }
+  if (typeof payload !== 'object' || Array.isArray(payload)) {
+    return {
+      valid: false,
+      errors: { form: 'Request body must be a JSON object.' },
+      data: null,
+    };
+  }
+  const coverNoteCheck = validateOptionalText(payload.coverNote, 'Cover note', 1000);
+  if (!coverNoteCheck.valid) {
+    return {
+      valid: false,
+      errors: { coverNote: coverNoteCheck.error },
+      data: null,
+    };
+  }
+  return {
+    valid: true,
+    errors: {},
+    data: { coverNote: coverNoteCheck.provided ? coverNoteCheck.value : '' },
+  };
+}
+
+const APPLICATION_STATUSES = [
+  'Submitted',
+  'Under Review',
+  'Shortlisted',
+  'Interview',
+  'Accepted',
+  'Rejected',
+  'Withdrawn',
+];
+
+function validateApplicationStatusInput(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return {
+      valid: false,
+      errors: { form: 'Request body must be a JSON object.' },
+      data: null,
+    };
+  }
+  const rawStatus = typeof payload.status === 'string' ? payload.status.trim() : '';
+  const matched = APPLICATION_STATUSES.find(
+    (s) => s.toLowerCase() === rawStatus.toLowerCase()
+  );
+  if (!matched) {
+    return {
+      valid: false,
+      errors: { status: `Select a valid status (${APPLICATION_STATUSES.join(', ')}).` },
+      data: null,
+    };
+  }
+  return { valid: true, errors: {}, data: { status: matched } };
+}
+
 module.exports = {
   JOB_CATEGORIES,
   WORK_MODES,
   EMPLOYMENT_TYPES,
+  APPLICATION_STATUSES,
   normalizeName,
   normalizeEmail,
   normalizePhone,
@@ -454,4 +513,6 @@ module.exports = {
   validateProfileUpdateInput,
   validateMessageInput,
   validateJobPostInput,
+  validateJobApplicationInput,
+  validateApplicationStatusInput,
 };
