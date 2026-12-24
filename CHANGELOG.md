@@ -4,6 +4,26 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [9593fe6] - 2026-12-24 14:34:00 IST
+
+- **Progression**: `7831998` --> `bf76044` --> `9593fe6`
+- **Old Commit Hash**: `7831998` (changelog commit: `bf76044`)
+- **New Commit Hash**: `9593fe6`
+- **Timestamp (IST)**: `2026-12-24 14:34:00 IST`
+- **Commit Message**: `feat(jobs): implement Open, Assigned, and Completed job statuses`
+
+### Progression Summary
+Added `status` (`Open`, `Assigned`, `Completed`) to `jobs` with safe `ALTER TABLE` migration, `validateJobStatusInput`, and strict `JOB_STATUS_TRANSITIONS` (`Completed` is terminal).
+Implemented owner-only `PATCH / PUT /api/jobs/:id/status`, `statusCounts` in `GET /api/my-jobs`, automatic `is_active` synchronization, and application blocking on `Assigned`/`Completed` jobs.
+Updated **My Jobs** (status summary chips, status dropdown + update button, locked badge on `Completed`) and **Job Details** with status badges, added `jobStatus.test.js`, and verified all 88 `node:test` cases pass in 2.48 s.
+
+### Keylogger Report
+Latest local log file is `setup/keylogger/Windows/logs/2026-12-24__14-13-27.log` (1337 bytes, last modified `2026-12-24 14:33:18 IST`).
+It grew by 356 bytes since the previous commit checkpoint (`7831998`, 981 bytes).
+Raw keylog contents were not parsed automatically because `python` is unavailable on this machine.
+
+---
+
 ## [7831998] - 2026-12-24 14:29:00 IST
 
 - **Progression**: `ad6474e` --> `3799142` --> `7831998`
