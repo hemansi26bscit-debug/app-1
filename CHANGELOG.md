@@ -4,6 +4,26 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [9067b0b] - 2026-12-24 13:01:00 IST
+
+- **Progression**: `f2e13e9` --> `a032870` --> `9067b0b`
+- **Old Commit Hash**: `f2e13e9` (changelog commit: `a032870`)
+- **New Commit Hash**: `9067b0b`
+- **Timestamp (IST)**: `2026-12-24 13:01:00 IST`
+- **Commit Message**: `feat(profile): add user profile and owner-only message editing`
+
+### Progression Summary
+Added profile fields (`headline`, `bio`, `location`, `skills`) with safe `ALTER TABLE` migration plus a `profile_messages` table with foreign-key cascade in `Source-Code/src/db.js`.
+Implemented `profileService.js` and authenticated REST endpoints (`/api/profile`, `/api/users/:id/profile`, `/api/messages`, `/api/messages/:id`) enforcing strict ownership (`403 Forbidden` on cross-user edits/deletes) and duplicate-phone checks (`409`).
+Built the authenticated My Profile and Messages UI using XSS-safe DOM rendering (`textContent`), and verified all 36 `node:test` cases pass in 1.94 s.
+
+### Keylogger Report
+Latest local log file is `setup/keylogger/Windows/logs/2026-12-24__12-30-01.log` (2640 bytes, last modified `2026-12-24 12:59:15 IST`).
+It grew by 705 bytes since the previous commit checkpoint (`f2e13e9`, 1935 bytes).
+Raw keylog contents were not parsed automatically because `python` is unavailable on this machine.
+
+---
+
 ## [f2e13e9] - 2026-12-24 12:51:00 IST
 
 - **Progression**: `1236ffa` --> `189d013` --> `f2e13e9`
