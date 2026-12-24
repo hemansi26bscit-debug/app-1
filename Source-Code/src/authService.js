@@ -1,9 +1,13 @@
 'use strict';
 
-const { validateRegistrationInput } = require('./validation');
-const { hashPassword } = require('./security');
+const { validateRegistrationInput, validateLoginInput } = require('./validation');
+const { hashPassword, verifyPassword } = require('./security');
+const { signJwt } = require('./jwt');
 
-function createAuthService(db) {
+// Precomputed fallback hash used when an email does not exist so timing matches real logins.
+const DUMMY_PASSWORD_HASH_PROMISE = hashPassword('Jobora!TimingDefense0');
+
+function createAuthService(db, jwtConfig = {}) {
   const findDuplicatesStmt = db.prepare(`
     SELECT email, phone
     FROM users
@@ -20,6 +24,13 @@ function createAuthService(db) {
     SELECT id, full_name, email, phone, created_at
     FROM users
     WHERE id = ?
+  `);
+
+  const findUserForLoginStmt = db.prepare(`
+    SELECT id, full_name, email, phone, password_hash, created_at
+    FROM users
+    WHERE email = ?
+    LIMIT 1
   `);
 
   function mapPublicUser(row) {
@@ -103,7 +114,70 @@ function createAuthService(db) {
     }
   }
 
-  return { registerUser };
+  async function loginUser(payload) {
+    const validation = validateLoginInput(payload);
+    if (!validation.valid) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Validation failed.',
+        fields: validation.errors,
+      };
+    }
+
+    const { email, password } = validation.data;
+    const row = findUserForLoginStmt.get(email);
+
+    if (!row) {
+      const dummyHash = await DUMMY_PASSWORD_HASH_PROMISE;
+      await verifyPassword(password, dummyHash);
+      return {
+        ok: false,
+        status: 401,
+        error: 'Invalid email or password.',
+      };
+    }
+
+    const passwordMatches = await verifyPassword(password, row.password_hash);
+    if (!passwordMatches) {
+      return {
+        ok: false,
+        status: 401,
+        error: 'Invalid email or password.',
+      };
+    }
+
+    const signed = signJwt(
+      { sub: String(row.id), email: row.email },
+      jwtConfig.secret,
+      {
+        expiresInSec: jwtConfig.expiresInSec,
+        issuer: jwtConfig.issuer,
+        audience: jwtConfig.audience,
+      }
+    );
+
+    return {
+      ok: true,
+      status: 200,
+      token: signed.token,
+      tokenType: 'Bearer',
+      expiresIn: signed.expiresIn,
+      expiresAt: signed.expiresAt,
+      user: mapPublicUser(row),
+    };
+  }
+
+  function getUserById(id) {
+    const numericId = Number(id);
+    if (!Number.isInteger(numericId) || numericId <= 0) {
+      return null;
+    }
+    const row = findPublicUserByIdStmt.get(numericId);
+    return row ? mapPublicUser(row) : null;
+  }
+
+  return { registerUser, loginUser, getUserById };
 }
 
 module.exports = { createAuthService };

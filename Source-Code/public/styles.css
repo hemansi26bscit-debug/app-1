@@ -93,6 +93,33 @@ body {
   color: var(--muted);
 }
 
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  margin-bottom: 20px;
+}
+
+.tab-btn {
+  padding: 9px 12px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.tab-btn.active {
+  background: var(--primary);
+  color: #fff;
+}
+
 h1 {
   margin: 0 0 8px;
   font-size: 1.6rem;
@@ -271,4 +298,23 @@ input[aria-invalid="true"] {
   color: var(--muted);
   font-size: 0.92rem;
   line-height: 1.45;
+}
+
+.session-details {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  text-align: left;
+  font-size: 0.85rem;
+}
+
+.session-details p + p {
+  margin-top: 6px;
+}
+
+.banner.success {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+  color: var(--success);
 }

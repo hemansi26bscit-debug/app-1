@@ -17,8 +17,12 @@ node --test tests/*.test.js # runs automated test suite
 - `PORT` (default: `3000`)
 - `HOST` (default: `127.0.0.1`)
 - `DB_PATH` (default: `data/jobora.sqlite`, gitignored)
-- `RATE_LIMIT_MAX` (default: `20` registration requests per window per IP)
+- `RATE_LIMIT_MAX` (default: `20` requests per window per IP per auth endpoint)
 - `RATE_LIMIT_WINDOW_MS` (default: `900000` / 15 min)
+- `JWT_SECRET` (minimum 32 chars; if unset, a random ephemeral secret is generated at startup)
+- `JWT_EXPIRES_IN_SEC` (default: `3600` / 1 hour)
+- `JWT_ISSUER` (default: `jobora-api`)
+- `JWT_AUDIENCE` (default: `jobora-client`)
 
 ## API Endpoints
 
@@ -42,9 +46,33 @@ Responses:
 - `409 Conflict`: duplicate email and/or phone number (case-insensitive email, formatting-agnostic phone, enforced by DB `UNIQUE` constraints).
 - `413 Payload Too Large` / `415 Unsupported Media Type` / `429 Too Many Requests`.
 
+### `POST /api/auth/login`
+Request (`Content-Type: application/json`):
+```json
+{
+  "email": "aarav@example.com",
+  "password": "StrongPassword!1"
+}
+```
+
+Responses:
+- `200 OK`: `{ "message": "Login successful.", "token": "<jwt>", "tokenType": "Bearer", "expiresIn": 3600, "expiresAt": "...", "user": { ... } }`.
+- `400 Bad Request`: invalid email or missing password.
+- `401 Unauthorized`: generic `"Invalid email or password."` (prevents user enumeration).
+- `429 Too Many Requests`: rate limit exceeded.
+
+### `GET /api/auth/me`
+Header: `Authorization: Bearer <jwt>`.
+
+Responses:
+- `200 OK`: authenticated `user` and `tokenExpiresAt`.
+- `401 Unauthorized`: missing, malformed, tampered, or expired JWT.
+
 ## Security Controls
 
 - Password hashing with `crypto.scrypt` (`N=16384, r=8, p=1`, unique 16-byte random salt, constant-time verification via `timingSafeEqual`).
+- Timing-defense fallback hash verification when an unknown email attempts login.
+- HS256 JWT signing & verification (`src/jwt.js`) with `timingSafeEqual`, strict algorithm check (`alg: "HS256"`), issuer/audience validation, and expiration (`exp`).
 - Parameterized SQLite queries (`DatabaseSync`) with `UNIQUE` constraints on `email` (`COLLATE NOCASE`) and normalized `phone`.
 - Security headers (CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`).
 - Request body size limit (16 KB), content-type enforcement, per-IP rate limiting, and path-traversal protection for static files.

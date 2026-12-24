@@ -164,6 +164,39 @@ function validateRegistrationInput(payload) {
   };
 }
 
+function validateLoginInput(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return {
+      valid: false,
+      errors: { form: 'Request body must be a JSON object.' },
+      data: null,
+    };
+  }
+
+  const emailCheck = validateEmail(payload.email);
+  const errors = {};
+  if (!emailCheck.valid) errors.email = emailCheck.error;
+
+  if (typeof payload.password !== 'string' || payload.password.length === 0) {
+    errors.password = 'Password is required.';
+  } else if (payload.password.length > 128) {
+    errors.password = 'Password must be 128 characters or fewer.';
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return { valid: false, errors, data: null };
+  }
+
+  return {
+    valid: true,
+    errors: {},
+    data: {
+      email: emailCheck.value,
+      password: payload.password,
+    },
+  };
+}
+
 module.exports = {
   normalizeName,
   normalizeEmail,
@@ -173,4 +206,5 @@ module.exports = {
   validatePhone,
   validatePassword,
   validateRegistrationInput,
+  validateLoginInput,
 };

@@ -8,6 +8,7 @@ const { loadConfig } = require('./config');
 const { openDatabase } = require('./db');
 const { createAuthService } = require('./authService');
 const { applySecurityHeaders, createRateLimiter, readJsonBody } = require('./security');
+const { extractBearerToken, verifyJwt } = require('./jwt');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -75,8 +76,18 @@ function serveStatic(res, publicDir, requestPathname) {
 function createApp(overrides = {}) {
   const config = loadConfig(overrides);
   const db = openDatabase(config.dbPath);
-  const authService = createAuthService(db);
+  const jwtConfig = {
+    secret: config.jwtSecret,
+    expiresInSec: config.jwtExpiresInSec,
+    issuer: config.jwtIssuer,
+    audience: config.jwtAudience,
+  };
+  const authService = createAuthService(db, jwtConfig);
   const checkRegisterRateLimit = createRateLimiter({
+    max: config.rateLimitMax,
+    windowMs: config.rateLimitWindowMs,
+  });
+  const checkLoginRateLimit = createRateLimiter({
     max: config.rateLimitMax,
     windowMs: config.rateLimitWindowMs,
   });
@@ -144,6 +155,101 @@ function createApp(overrides = {}) {
       return;
     }
 
+    if (url.pathname === '/api/auth/login') {
+      if (req.method !== 'POST') {
+        res.setHeader('Allow', 'POST');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const limit = checkLoginRateLimit(getClientIp(req));
+      if (!limit.allowed) {
+        res.setHeader('Retry-After', String(limit.retryAfterSec));
+        sendJson(res, 429, {
+          error: 'Too many login attempts. Please try again later.',
+        });
+        return;
+      }
+
+      let body;
+      try {
+        body = await readJsonBody(req, config.maxBodyBytes);
+      } catch (err) {
+        if (err.statusCode === 413) {
+          res.setHeader('Connection', 'close');
+        }
+        sendJson(res, err.statusCode || 400, { error: err.message });
+        return;
+      }
+
+      try {
+        const result = await authService.loginUser(body);
+        if (!result.ok) {
+          const responseBody = result.fields
+            ? { error: result.error, fields: result.fields }
+            : { error: result.error };
+          sendJson(res, result.status, responseBody);
+          return;
+        }
+        sendJson(res, 200, {
+          message: 'Login successful.',
+          token: result.token,
+          tokenType: result.tokenType,
+          expiresIn: result.expiresIn,
+          expiresAt: result.expiresAt,
+          user: result.user,
+        });
+      } catch (err) {
+        console.error('[jobora] login error:', err.message);
+        sendJson(res, 500, { error: 'Internal server error.' });
+      }
+      return;
+    }
+
+    if (url.pathname === '/api/auth/me') {
+      if (req.method !== 'GET') {
+        res.setHeader('Allow', 'GET');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const extracted = extractBearerToken(req.headers.authorization);
+      if (!extracted.ok) {
+        res.setHeader('WWW-Authenticate', 'Bearer');
+        sendJson(res, 401, { error: extracted.error, code: 'MISSING_TOKEN' });
+        return;
+      }
+
+      const verification = verifyJwt(extracted.token, jwtConfig.secret, {
+        issuer: jwtConfig.issuer,
+        audience: jwtConfig.audience,
+      });
+      if (!verification.valid) {
+        res.setHeader('WWW-Authenticate', 'Bearer error="invalid_token"');
+        sendJson(res, 401, {
+          error: verification.error,
+          code: verification.code,
+        });
+        return;
+      }
+
+      const user = authService.getUserById(verification.payload.sub);
+      if (!user) {
+        res.setHeader('WWW-Authenticate', 'Bearer error="invalid_token"');
+        sendJson(res, 401, {
+          error: 'Account no longer exists.',
+          code: 'USER_NOT_FOUND',
+        });
+        return;
+      }
+
+      sendJson(res, 200, {
+        user,
+        tokenExpiresAt: new Date(verification.payload.exp * 1000).toISOString(),
+      });
+      return;
+    }
+
     if (url.pathname.startsWith('/api/')) {
       sendJson(res, 404, { error: 'API endpoint not found.' });
       return;
@@ -166,6 +272,9 @@ function createApp(overrides = {}) {
 
   function close() {
     return new Promise((resolve, reject) => {
+      if (typeof server.closeAllConnections === 'function') {
+        server.closeAllConnections();
+      }
       server.close((err) => {
         try {
           db.close();
@@ -183,6 +292,11 @@ function createApp(overrides = {}) {
 
 if (require.main === module) {
   const { server, config, close } = createApp();
+  if (config.jwtSecretIsEphemeral) {
+    console.warn(
+      '[jobora] JWT_SECRET is not set (or shorter than 32 chars); using a random ephemeral secret. Set JWT_SECRET in production.'
+    );
+  }
   server.listen(config.port, config.host, () => {
     console.log(`Jobora server running at http://${config.host}:${config.port}`);
   });
