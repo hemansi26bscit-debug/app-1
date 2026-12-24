@@ -4,6 +4,26 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [1236ffa] - 2026-12-24 12:48:00 IST
+
+- **Progression**: `9246b80` --> `1236ffa`
+- **Old Commit Hash**: `9246b80`
+- **New Commit Hash**: `1236ffa`
+- **Timestamp (IST)**: `2026-12-24 12:48:00 IST`
+- **Commit Message**: `feat(auth): implement secure user registration with SQLite`
+
+### Progression Summary
+Added a zero-dependency Node.js + built-in SQLite (`node:sqlite`) backend and REST API (`POST /api/auth/register`, `GET /api/health`) inside `Source-Code/`.
+Implemented strict validation/normalization (name, email, phone, password), `crypto.scrypt` password hashing, duplicate email/phone prevention, security headers, rate limiting, and path-traversal protection.
+Built a responsive Jobora registration UI (`public/`) with live password rules and field-level error handling, updated `.gitignore`, and verified all 13 automated `node:test` cases pass.
+
+### Keylogger Report
+Latest local log file is `setup/keylogger/Windows/logs/2026-12-24__12-30-01.log` (1405 bytes, last modified `2026-12-24 12:43:35 IST`).
+Note: the log file is gitignored and its raw contents were not parsed automatically because `python` is unavailable on this machine.
+Binary note: the local executable is named `klog_main.exe`, while `setup/keylogger/Windows/*.ps1` expects `klog.exe`.
+
+---
+
 ## [a2b4a70] - 2026-12-10 23:51:22 IST
 
 - **Progression**: `a46535e` --> `57bde24` --> `a2b4a70`
