@@ -3,6 +3,8 @@
 const TOKEN_STORAGE_KEY = 'jobora_auth_token';
 
 const pageContainer = document.getElementById('page-container');
+const notificationsBtn = document.getElementById('notifications-btn');
+const notificationsBadge = document.getElementById('notifications-badge');
 const headerSignoutBtn = document.getElementById('header-signout-btn');
 const authTabs = document.getElementById('auth-tabs');
 const tabLogin = document.getElementById('tab-login');
@@ -40,9 +42,15 @@ const jobDetailView = document.getElementById('job-detail-view');
 const postJobView = document.getElementById('post-job-view');
 const myJobsView = document.getElementById('my-jobs-view');
 const applicationsView = document.getElementById('applications-view');
+const notificationsView = document.getElementById('notifications-view');
 const profileView = document.getElementById('profile-view');
 const messagesView = document.getElementById('messages-view');
 const findJobsSection = document.getElementById('find-jobs-section');
+
+// Notifications elements
+const notifUnreadOnly = document.getElementById('notif-unread-only');
+const markAllReadBtn = document.getElementById('mark-all-read-btn');
+const notificationsList = document.getElementById('notifications-list');
 
 // Dashboard elements
 const statTotalJobs = document.getElementById('stat-total-jobs');
@@ -271,6 +279,7 @@ function statusClassName(status) {
 function switchAuthMode(mode) {
   clearErrors();
   pageContainer.classList.remove('wide');
+  notificationsBtn.hidden = true;
   headerSignoutBtn.hidden = true;
   workspacePanel.hidden = true;
   registeredPanel.hidden = true;
@@ -297,6 +306,7 @@ function hideAllWorkspaceViews() {
   postJobView.hidden = true;
   myJobsView.hidden = true;
   applicationsView.hidden = true;
+  notificationsView.hidden = true;
   profileView.hidden = true;
   messagesView.hidden = true;
 }
@@ -357,6 +367,12 @@ function switchWorkspaceTab(tab) {
     pageTitle.textContent = 'My Applications';
     pageSubtitle.textContent = 'Track your submitted applications and status updates.';
     loadApplications();
+  } else if (tab === 'notifications') {
+    lastListTab = 'notifications';
+    notificationsView.hidden = false;
+    pageTitle.textContent = 'Notifications';
+    pageSubtitle.textContent = 'Updates for new job posts, applications, and status changes.';
+    loadNotifications();
   } else if (tab === 'profile') {
     profileView.hidden = false;
     pageTitle.textContent = `Welcome, ${name}`;
@@ -378,8 +394,10 @@ function enterWorkspace(user, expiresAt) {
   loginForm.hidden = true;
   registerForm.hidden = true;
   registeredPanel.hidden = true;
+  notificationsBtn.hidden = false;
   headerSignoutBtn.hidden = false;
   workspacePanel.hidden = false;
+  refreshUnreadBadge();
   switchWorkspaceTab('home');
 }
 
@@ -1303,6 +1321,134 @@ async function loadApplications() {
   }
 }
 
+function updateNotificationBadge(count) {
+  const safeCount = Math.max(0, Number(count) || 0);
+  notificationsBadge.textContent = String(safeCount);
+  notificationsBadge.hidden = safeCount === 0;
+}
+
+async function refreshUnreadBadge() {
+  if (!getStoredToken()) return;
+  try {
+    const { response, data } = await apiFetch('/api/notifications?unreadOnly=true');
+    if (response.ok) updateNotificationBadge(data.unreadCount);
+  } catch {
+    // ignore background badge refresh errors
+  }
+}
+
+function formatNotificationType(type) {
+  if (type === 'NEW_JOB') return 'New Job';
+  if (type === 'NEW_APPLICATION') return 'Application';
+  if (type === 'APPLICATION_STATUS') return 'Status Update';
+  return 'Alert';
+}
+
+async function loadNotifications() {
+  const suffix = notifUnreadOnly.checked ? '?unreadOnly=true' : '';
+  try {
+    const { response, data } = await apiFetch(`/api/notifications${suffix}`);
+    if (response.status === 401) {
+      await handleUnauthorized(data);
+      return;
+    }
+    if (!response.ok) {
+      setBanner(data.error || 'Failed to load notifications.');
+      return;
+    }
+
+    updateNotificationBadge(data.unreadCount);
+    const items = data.notifications || [];
+    notificationsList.textContent = '';
+
+    if (items.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'empty-state';
+      empty.textContent = notifUnreadOnly.checked
+        ? 'You are all caught up — no unread notifications.'
+        : 'No notifications yet.';
+      notificationsList.appendChild(empty);
+      return;
+    }
+
+    for (const item of items) {
+      const card = document.createElement('article');
+      card.className = `message-card notif-card${item.isRead ? '' : ' unread'}`;
+
+      const top = document.createElement('div');
+      top.className = 'job-card-top';
+
+      const info = document.createElement('div');
+      const title = document.createElement('p');
+      title.className = 'message-author';
+      title.style.margin = '0 0 2px';
+      title.textContent = item.title;
+      const time = document.createElement('p');
+      time.className = 'message-time';
+      time.style.margin = '0';
+      time.textContent = new Date(item.createdAt).toLocaleString();
+      info.append(title, time);
+
+      const badge = document.createElement('span');
+      badge.className = `status-pill ${item.isRead ? '' : 'submitted'}`;
+      badge.textContent = `${formatNotificationType(item.type)}${item.isRead ? '' : ' · New'}`;
+      top.append(info, badge);
+
+      const body = document.createElement('p');
+      body.className = 'message-body';
+      body.style.marginTop = '8px';
+      body.textContent = item.body;
+
+      const actions = document.createElement('div');
+      actions.className = 'message-actions';
+
+      if (item.relatedJobId) {
+        const openBtn = document.createElement('button');
+        openBtn.type = 'button';
+        openBtn.className = 'action-btn';
+        openBtn.textContent = 'View job';
+        openBtn.addEventListener('click', () => openJobDetail(item.relatedJobId));
+        actions.appendChild(openBtn);
+      }
+
+      if (!item.isRead) {
+        const readBtn = document.createElement('button');
+        readBtn.type = 'button';
+        readBtn.className = 'action-btn primary';
+        readBtn.textContent = 'Mark read';
+        readBtn.addEventListener('click', async () => {
+          const res = await apiFetch(`/api/notifications/${item.id}/read`, { method: 'PATCH' });
+          if (!res.response.ok) {
+            setBanner(res.data.error || 'Could not mark notification read.');
+            return;
+          }
+          await loadNotifications();
+        });
+        actions.appendChild(readBtn);
+      }
+
+      const deleteBtn = document.createElement('button');
+      deleteBtn.type = 'button';
+      deleteBtn.className = 'action-btn danger';
+      deleteBtn.textContent = 'Delete';
+      deleteBtn.addEventListener('click', async () => {
+        const res = await apiFetch(`/api/notifications/${item.id}`, { method: 'DELETE' });
+        if (!res.response.ok) {
+          setBanner(res.data.error || 'Could not delete notification.');
+          return;
+        }
+        await loadNotifications();
+      });
+      actions.appendChild(deleteBtn);
+
+      card.append(top, body, actions);
+      notificationsList.appendChild(card);
+    }
+  } catch {
+    setBanner('Network error while loading notifications.');
+  }
+}
+
 async function loadProfile(showVerifiedBanner = false) {
   try {
     const { response, data } = await apiFetch('/api/profile');
@@ -1487,6 +1633,17 @@ tabMyJobs.addEventListener('click', () => switchWorkspaceTab('myJobs'));
 tabApplications.addEventListener('click', () => switchWorkspaceTab('applications'));
 tabProfile.addEventListener('click', () => switchWorkspaceTab('profile'));
 tabMessages.addEventListener('click', () => switchWorkspaceTab('messages'));
+notificationsBtn.addEventListener('click', () => switchWorkspaceTab('notifications'));
+notifUnreadOnly.addEventListener('change', () => loadNotifications());
+markAllReadBtn.addEventListener('click', async () => {
+  const { response, data } = await apiFetch('/api/notifications/read-all', { method: 'POST' });
+  if (!response.ok) {
+    setBanner(data.error || 'Could not mark notifications read.');
+    return;
+  }
+  setBanner('All notifications marked as read.', 'success');
+  await loadNotifications();
+});
 
 bindPasswordToggle(togglePasswordBtn, passwordInput);
 bindPasswordToggle(toggleLoginPasswordBtn, loginPasswordInput);

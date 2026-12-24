@@ -97,6 +97,11 @@ Header: `Authorization: Bearer <jwt>`.
 - `GET /api/applications`: lists the authenticated user's submitted applications, statuses, and employer `reviewNote`.
 - `PATCH / PUT /api/applications/:id/status`: updates application status and optional `reviewNote` (<= 500 chars), recording `statusUpdatedAt`. Only the job poster can set employer statuses (locked once `Withdrawn`); only the applicant can set `Withdrawn` (blocked if `Accepted`, `Rejected`, or already `Withdrawn`).
 
+- `GET /api/notifications?unreadOnly=true|false`: returns the authenticated user's notifications (`NEW_JOB`, `NEW_APPLICATION`, `APPLICATION_STATUS`) and `unreadCount`.
+- `PATCH / POST /api/notifications/:id/read`: marks a notification read (strictly owner-only, `403` otherwise).
+- `POST /api/notifications/read-all`: marks all of the authenticated user's notifications as read.
+- `DELETE /api/notifications/:id`: deletes a notification (strictly owner-only, `403` otherwise).
+
 ## Security Controls
 
 - Password hashing with `crypto.scrypt` (`N=16384, r=8, p=1`, unique 16-byte random salt, constant-time verification via `timingSafeEqual`).

@@ -86,6 +86,21 @@ function openDatabase(dbPath) {
 
     CREATE INDEX IF NOT EXISTS idx_job_applications_job_id ON job_applications(job_id);
     CREATE INDEX IF NOT EXISTS idx_job_applications_user_id ON job_applications(user_id);
+
+    CREATE TABLE IF NOT EXISTS notifications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      type TEXT NOT NULL,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      related_job_id INTEGER,
+      related_application_id INTEGER,
+      is_read INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_notifications_user_read ON notifications(user_id, is_read, id DESC);
   `);
 
   // Safe migration for databases created before review_note/status_updated_at existed.

@@ -63,7 +63,7 @@ function mapJob(row, viewerUserId = null) {
   };
 }
 
-function createJobService(db) {
+function createJobService(db, notificationService = null) {
   const listCategoriesStmt = db.prepare(`
     SELECT category AS name, COUNT(*) AS job_count
     FROM jobs
@@ -194,11 +194,16 @@ function createJobService(db) {
 
   const findApplicationWithJobStmt = db.prepare(`
     SELECT a.id, a.job_id, a.user_id, a.cover_note, a.status, a.review_note, a.applied_at, a.status_updated_at,
-           j.posted_by_user_id
+           j.posted_by_user_id, j.title AS job_title, u.full_name AS applicant_name
     FROM job_applications a
     JOIN jobs j ON j.id = a.job_id
+    JOIN users u ON u.id = a.user_id
     WHERE a.id = ?
     LIMIT 1
+  `);
+
+  const findUserNameByIdStmt = db.prepare(`
+    SELECT full_name FROM users WHERE id = ? LIMIT 1
   `);
 
   const updateApplicationStatusStmt = db.prepare(`
@@ -570,11 +575,22 @@ function createJobService(db) {
       );
       const created = findApplicationStmt.get(id, Number(authUserId));
       const updatedJob = findJobByIdStmt.get(Number(authUserId), id);
+      const applicationId = created?.id ?? Number(result.lastInsertRowid);
+      if (notificationService && jobRow.posted_by_user_id !== null) {
+        const applicantRow = findUserNameByIdStmt.get(Number(authUserId));
+        notificationService.notifyNewApplication({
+          posterUserId: jobRow.posted_by_user_id,
+          applicantName: applicantRow?.full_name || 'A candidate',
+          jobTitle: jobRow.title,
+          jobId: id,
+          applicationId,
+        });
+      }
       return {
         ok: true,
         status: 201,
         application: {
-          id: created?.id ?? Number(result.lastInsertRowid),
+          id: applicationId,
           jobId: id,
           coverNote: created?.cover_note ?? validation.data.coverNote,
           status: created?.status ?? 'Submitted',
@@ -788,6 +804,28 @@ function createJobService(db) {
 
     updateApplicationStatusStmt.run(nextStatus, nextReviewNote, id);
     const updated = findApplicationWithJobStmt.get(id);
+    if (notificationService) {
+      if (nextStatus === 'Withdrawn' && updated.posted_by_user_id !== null) {
+        notificationService.notifyStatusUpdate({
+          recipientUserId: updated.posted_by_user_id,
+          jobTitle: updated.job_title,
+          status: nextStatus,
+          jobId: updated.job_id,
+          applicationId: updated.id,
+          isWithdrawal: true,
+          applicantName: updated.applicant_name || 'An applicant',
+        });
+      } else if (nextStatus !== 'Withdrawn') {
+        notificationService.notifyStatusUpdate({
+          recipientUserId: updated.user_id,
+          jobTitle: updated.job_title,
+          status: nextStatus,
+          reviewNote: nextReviewNote,
+          jobId: updated.job_id,
+          applicationId: updated.id,
+        });
+      }
+    }
     return {
       ok: true,
       status: 200,
@@ -835,10 +873,14 @@ function createJobService(db) {
         postedAt
       );
       const created = findJobByIdStmt.get(Number(authUser.id), result.lastInsertRowid);
+      const mapped = mapJob(created, authUser.id);
+      if (notificationService) {
+        notificationService.notifyNewJob(mapped, authUser.id);
+      }
       return {
         ok: true,
         status: 201,
-        job: mapJob(created, authUser.id),
+        job: mapped,
       };
     } catch (err) {
       const msg = String(err && err.message ? err.message : '');

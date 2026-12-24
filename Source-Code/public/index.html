@@ -17,9 +17,14 @@
             <p class="brand-tagline">Secure career portal</p>
           </div>
         </div>
-        <button type="button" id="header-signout-btn" class="inline-btn" hidden>
-          Sign out
-        </button>
+        <div class="header-actions">
+          <button type="button" id="notifications-btn" class="inline-btn notif-btn" hidden>
+            Alerts <span id="notifications-badge" class="notif-badge" hidden>0</span>
+          </button>
+          <button type="button" id="header-signout-btn" class="inline-btn" hidden>
+            Sign out
+          </button>
+        </div>
       </header>
 
       <div class="tabs" id="auth-tabs" role="tablist" aria-label="Authentication mode">
@@ -717,6 +722,23 @@
             </button>
           </form>
         </div>
+
+        <!-- Notifications View -->
+        <section id="notifications-view" hidden aria-labelledby="notifications-heading">
+          <div class="section-header">
+            <h2 id="notifications-heading">Notifications</h2>
+            <div class="detail-badges">
+              <label class="checkbox-label">
+                <input type="checkbox" id="notif-unread-only" />
+                Unread only
+              </label>
+              <button type="button" id="mark-all-read-btn" class="inline-btn">
+                Mark all read
+              </button>
+            </div>
+          </div>
+          <div id="notifications-list" class="messages-list" aria-live="polite"></div>
+        </section>
 
         <!-- Profile View & Edit -->
         <div id="profile-view" hidden role="tabpanel" aria-labelledby="tab-profile">

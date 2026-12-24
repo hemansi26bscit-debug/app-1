@@ -8,6 +8,7 @@ const { loadConfig } = require('./config');
 const { openDatabase } = require('./db');
 const { createAuthService } = require('./authService');
 const { createProfileService } = require('./profileService');
+const { createNotificationService } = require('./notificationService');
 const { createJobService } = require('./jobService');
 const { applySecurityHeaders, createRateLimiter, readJsonBody } = require('./security');
 const { extractBearerToken, verifyJwt } = require('./jwt');
@@ -86,7 +87,8 @@ function createApp(overrides = {}) {
   };
   const authService = createAuthService(db, jwtConfig);
   const profileService = createProfileService(db);
-  const jobService = createJobService(db);
+  const notificationService = createNotificationService(db);
+  const jobService = createJobService(db, notificationService);
   const checkRegisterRateLimit = createRateLimiter({
     max: config.rateLimitMax,
     windowMs: config.rateLimitWindowMs,
@@ -692,6 +694,83 @@ function createApp(overrides = {}) {
         result.ok
           ? { message: 'Application status updated.', application: result.application }
           : { error: result.error, fields: result.fields }
+      );
+      return;
+    }
+
+    if (url.pathname === '/api/notifications') {
+      if (req.method !== 'GET') {
+        res.setHeader('Allow', 'GET');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      const unreadOnly = url.searchParams.get('unreadOnly') === 'true';
+      sendJson(res, 200, notificationService.listNotifications(auth.user.id, { unreadOnly }));
+      return;
+    }
+
+    if (url.pathname === '/api/notifications/read-all') {
+      if (req.method !== 'POST') {
+        res.setHeader('Allow', 'POST');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      const result = notificationService.markAllAsRead(auth.user.id);
+      sendJson(res, result.status, {
+        message: 'All notifications marked as read.',
+        unreadCount: result.unreadCount,
+      });
+      return;
+    }
+
+    const notifReadMatch = url.pathname.match(/^\/api\/notifications\/([^/]+)\/read$/);
+    if (notifReadMatch) {
+      if (req.method !== 'PATCH' && req.method !== 'POST') {
+        res.setHeader('Allow', 'PATCH, POST');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      const result = notificationService.markAsRead(auth.user.id, notifReadMatch[1]);
+      sendJson(
+        res,
+        result.status,
+        result.ok
+          ? { notification: result.notification, unreadCount: result.unreadCount }
+          : { error: result.error }
+      );
+      return;
+    }
+
+    const notifItemMatch = url.pathname.match(/^\/api\/notifications\/([^/]+)$/);
+    if (notifItemMatch) {
+      if (req.method !== 'DELETE') {
+        res.setHeader('Allow', 'DELETE');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      const result = notificationService.deleteNotification(auth.user.id, notifItemMatch[1]);
+      sendJson(
+        res,
+        result.status,
+        result.ok
+          ? { message: 'Notification deleted.', unreadCount: result.unreadCount }
+          : { error: result.error }
       );
       return;
     }
