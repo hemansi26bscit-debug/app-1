@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <div id="global-loader" class="global-loader" hidden aria-live="polite" aria-label="Loading"></div>
   <main class="page" id="page-container">
     <section class="auth-card" id="main-card" aria-labelledby="page-title">
       <header class="brand">
@@ -104,7 +105,46 @@
         <button type="submit" id="login-submit-btn" class="submit-btn">
           Sign in
         </button>
+        <div class="auth-links">
+          <button type="button" id="open-forgot-btn" class="link-btn">
+            Forgot password?
+          </button>
+        </div>
       </form>
+
+      <!-- Forgot & Reset Password Form -->
+      <section id="recovery-panel" hidden aria-labelledby="recovery-heading">
+        <div class="section-header">
+          <h2 id="recovery-heading">Password recovery</h2>
+          <button type="button" id="back-to-login-btn" class="inline-btn">Back</button>
+        </div>
+        <form id="forgot-form" novalidate>
+          <div class="field">
+            <label for="forgot-email">Registered email address</label>
+            <input id="forgot-email" type="email" maxlength="254" placeholder="you@example.com" required />
+            <p class="error-text" id="forgot-email-error" role="alert"></p>
+          </div>
+          <button type="submit" id="forgot-submit-btn" class="submit-btn">
+            Request recovery token
+          </button>
+        </form>
+
+        <form id="reset-form" novalidate style="margin-top: 18px;">
+          <div class="field">
+            <label for="reset-token">Recovery token</label>
+            <input id="reset-token" type="text" maxlength="256" placeholder="Paste recovery token" required />
+            <p class="error-text" id="reset-token-error" role="alert"></p>
+          </div>
+          <div class="field">
+            <label for="reset-new-password">New password</label>
+            <input id="reset-new-password" type="password" maxlength="128" placeholder="Strong new password" required />
+            <p class="error-text" id="reset-new-password-error" role="alert"></p>
+          </div>
+          <button type="submit" id="reset-submit-btn" class="submit-btn">
+            Reset password
+          </button>
+        </form>
+      </section>
 
       <!-- Register Form -->
       <form id="register-form" novalidate autocomplete="on" hidden role="tabpanel" aria-labelledby="tab-register">
@@ -786,6 +826,20 @@
               <span class="result-count" id="admin-role-breakdown"></span>
             </div>
             <div id="admin-rbac-matrix" class="messages-list" style="margin-bottom: 14px;"></div>
+            <div class="filters-grid poster-app-filters">
+              <select id="admin-audit-outcome-filter" aria-label="Filter activity logs by outcome">
+                <option value="all">All outcomes</option>
+                <option value="ALLOWED">Allowed</option>
+                <option value="DENIED">Denied</option>
+              </select>
+              <select id="admin-audit-action-filter" aria-label="Filter activity logs by category">
+                <option value="all">All activity</option>
+                <option value="auth:">Auth / Login</option>
+                <option value="job:">Jobs</option>
+                <option value="application:">Applications</option>
+                <option value="admin:">Admin</option>
+              </select>
+            </div>
             <div id="admin-audit-logs" class="messages-list"></div>
           </section>
         </section>
@@ -877,6 +931,22 @@
               <p class="error-text" id="profile-bio-error" role="alert"></p>
             </div>
 
+            <div class="detail-card" style="margin-bottom: 14px;">
+              <h3>Privacy controls</h3>
+              <div class="field">
+                <label for="profile-visibility">Profile visibility</label>
+                <select id="profile-visibility" name="profileVisibility">
+                  <option value="public">Public (authenticated users)</option>
+                  <option value="employers">Employers / Posters only</option>
+                  <option value="private">Private (only me &amp; admins)</option>
+                </select>
+              </div>
+              <label class="checkbox-label">
+                <input type="checkbox" id="profile-share-contact" checked />
+                Share my email and phone with job posters when I apply
+              </label>
+            </div>
+
             <p class="meta-line" id="profile-meta"></p>
 
             <div class="button-row">
@@ -888,6 +958,35 @@
               </button>
             </div>
           </form>
+
+          <div class="detail-card account-security-card">
+            <h3>Account security</h3>
+            <p class="hint-text" style="margin-bottom: 12px;">
+              Sign out of all active devices or permanently delete your account and personal data.
+            </p>
+            <div class="message-actions" style="margin-bottom: 14px;">
+              <button type="button" id="logout-all-btn" class="action-btn">
+                Sign out all devices
+              </button>
+            </div>
+            <form id="delete-account-form" novalidate>
+              <div class="field">
+                <label for="delete-account-password">Confirm password to delete account</label>
+                <input
+                  id="delete-account-password"
+                  type="password"
+                  maxlength="128"
+                  placeholder="Enter current password"
+                  autocomplete="current-password"
+                  required
+                />
+                <p class="error-text" id="delete-account-password-error" role="alert"></p>
+              </div>
+              <button type="submit" id="delete-account-btn" class="action-btn danger">
+                Delete my account permanently
+              </button>
+            </form>
+          </div>
         </div>
 
         <!-- Messages View (Private Poster↔Applicant Conversations + Public Profile Updates) -->

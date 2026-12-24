@@ -115,9 +115,11 @@ Header: `Authorization: Bearer <jwt>`.
 
 ## Security Controls
 
-- Password hashing with `crypto.scrypt` (`N=16384, r=8, p=1`, unique 16-byte random salt, constant-time verification via `timingSafeEqual`).
-- Timing-defense fallback hash verification when an unknown email attempts login.
-- HS256 JWT signing & verification (`src/jwt.js`) with `timingSafeEqual`, strict algorithm check (`alg: "HS256"`), issuer/audience validation, and expiration (`exp`).
-- Parameterized SQLite queries (`DatabaseSync`) with `UNIQUE` constraints on `email` (`COLLATE NOCASE`) and normalized `phone`.
-- Security headers (CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`).
-- Request body size limit (16 KB), content-type enforcement, per-IP rate limiting, and path-traversal protection for static files.
+- **Password Security (Argon2id)**: Native `node:crypto` `argon2id` (`m=19456 KiB, t=2, p=1`, random 16-byte nonce) with backward-compatible verification and transparent auto-upgrade of legacy `scrypt$` hashes on login.
+- **Password Reset & Account Recovery**: `POST /api/auth/forgot-password` and `POST /api/auth/reset-password` use single-use SHA-256-hashed 32-byte random tokens (15-min TTL), prevent email enumeration, and revoke all existing JWT sessions on reset.
+- **Account Security**: Secure server-side logout (`POST /api/auth/logout` via `revoked_tokens`), logout-all (`POST /api/auth/logout-all` via `token_version`), failed-login lockout (`423 Locked` after 5 attempts), and password-confirmed account deletion (`DELETE /api/auth/account`).
+- **Privacy Protection**: Configurable `profileVisibility` (`public` / `employers` / `private`) and `shareContactOnApply` toggle that masks applicant email/phone (`pr***@domain`, `+••••••••1234`) when disabled.
+- **API & CORS Security**: Strict `ALLOWED_ORIGINS` CORS allowlist, per-IP global and auth rate limiters, `X-Request-Id`, `COOP`, `CORP`, CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and 16 KB body limit.
+- **Database Security**: Rejects `DB_PATH` inside `public/`, sets `PRAGMA secure_delete = ON`, `PRAGMA trusted_schema = OFF`, `PRAGMA foreign_keys = ON`, blocks dotfiles/`.sqlite`/`.db`/`.env`/`.log` in static serving, and uses parameterized queries exclusively.
+- **Activity Logs**: `GET /api/admin/activity-logs` (admin-only) with `outcome` / `action` filters and automatic secret/password/token redaction.
+- **Configuration**: Copy `.env.example` to `.env` — never commit secrets.

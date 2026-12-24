@@ -7,7 +7,8 @@ const {
 
 function createProfileService(db) {
   const findProfileByIdStmt = db.prepare(`
-    SELECT id, full_name, email, phone, headline, bio, location, skills, created_at, updated_at
+    SELECT id, full_name, email, phone, headline, bio, location, skills,
+           profile_visibility, share_contact_on_apply, created_at, updated_at
     FROM users
     WHERE id = ?
     LIMIT 1
@@ -28,6 +29,8 @@ function createProfileService(db) {
         bio = ?,
         location = ?,
         skills = ?,
+        profile_visibility = ?,
+        share_contact_on_apply = ?,
         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
     WHERE id = ?
   `);
@@ -67,7 +70,25 @@ function createProfileService(db) {
     WHERE id = ? AND user_id = ?
   `);
 
-  function mapProfile(row, includePrivate) {
+  function mapProfile(row, includePrivate, viewerRole = 'user') {
+    const visibility = row.profile_visibility || 'public';
+    const hideDetails =
+      !includePrivate &&
+      viewerRole !== 'admin' &&
+      (visibility === 'private' || (visibility === 'employers' && viewerRole !== 'poster'));
+
+    if (hideDetails) {
+      return {
+        id: row.id,
+        name: row.full_name,
+        headline: row.headline,
+        profileVisibility: visibility,
+        isRestricted: true,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      };
+    }
+
     const profile = {
       id: row.id,
       name: row.full_name,
@@ -75,6 +96,8 @@ function createProfileService(db) {
       bio: row.bio,
       location: row.location,
       skills: row.skills,
+      profileVisibility: visibility,
+      shareContactOnApply: Boolean(row.share_contact_on_apply ?? 1),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
@@ -98,7 +121,7 @@ function createProfileService(db) {
     };
   }
 
-  function getProfile(targetUserId, viewerUserId) {
+  function getProfile(targetUserId, viewerUserId, viewerRole = 'user') {
     const id = Number(targetUserId);
     if (!Number.isInteger(id) || id <= 0) {
       return { ok: false, status: 400, error: 'Invalid user ID.' };
@@ -112,7 +135,7 @@ function createProfileService(db) {
       ok: true,
       status: 200,
       isOwner,
-      profile: mapProfile(row, isOwner),
+      profile: mapProfile(row, isOwner, viewerRole),
     };
   }
 
@@ -154,6 +177,14 @@ function createProfileService(db) {
       bio: validation.data.bio ?? current.bio,
       location: validation.data.location ?? current.location,
       skills: validation.data.skills ?? current.skills,
+      profileVisibility:
+        validation.data.profileVisibility ?? current.profile_visibility ?? 'public',
+      shareContactOnApply:
+        validation.data.shareContactOnApply !== undefined
+          ? validation.data.shareContactOnApply
+            ? 1
+            : 0
+          : current.share_contact_on_apply ?? 1,
     };
 
     if (next.phone !== current.phone) {
@@ -176,6 +207,8 @@ function createProfileService(db) {
         next.bio,
         next.location,
         next.skills,
+        next.profileVisibility,
+        next.shareContactOnApply,
         targetId
       );
     } catch (err) {

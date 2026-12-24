@@ -19,6 +19,9 @@
 **/keylogger/Windows/*.pdb
 
 # Runtime database & Node artifacts
+.env
+.env.*
+!.env.example
 *.db
 *.db-*
 *.sqlite

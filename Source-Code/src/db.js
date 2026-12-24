@@ -4,18 +4,37 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 
+function validateSafeDbPath(dbPath) {
+  if (dbPath === ':memory:') return;
+  const resolvedDb = path.resolve(dbPath);
+  const publicDir = path.resolve(__dirname, '..', 'public');
+  if (resolvedDb === publicDir || resolvedDb.startsWith(publicDir + path.sep)) {
+    throw new Error('Refusing to store SQLite database inside the public webroot.');
+  }
+}
+
 function openDatabase(dbPath) {
+  validateSafeDbPath(dbPath);
+
   if (dbPath !== ':memory:') {
-    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+    const dbDir = path.dirname(dbPath);
+    fs.mkdirSync(dbDir, { recursive: true, mode: 0o700 });
   }
 
   const db = new DatabaseSync(dbPath);
 
   if (dbPath !== ':memory:') {
     db.exec('PRAGMA journal_mode = WAL;');
+    try {
+      fs.chmodSync(dbPath, 0o600);
+    } catch {
+      // ignore chmod limitations on Windows filesystems
+    }
   }
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec('PRAGMA busy_timeout = 5000;');
+  db.exec('PRAGMA secure_delete = ON;');
+  db.exec('PRAGMA trusted_schema = OFF;');
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
@@ -30,6 +49,11 @@ function openDatabase(dbPath) {
       skills TEXT NOT NULL DEFAULT '',
       role TEXT NOT NULL DEFAULT 'user',
       is_suspended INTEGER NOT NULL DEFAULT 0,
+      token_version INTEGER NOT NULL DEFAULT 0,
+      failed_login_attempts INTEGER NOT NULL DEFAULT 0,
+      locked_until TEXT,
+      profile_visibility TEXT NOT NULL DEFAULT 'public',
+      share_contact_on_apply INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
       updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
     );
@@ -165,6 +189,28 @@ function openDatabase(dbPath) {
     );
 
     CREATE INDEX IF NOT EXISTS idx_security_audit_logs_created ON security_audit_logs(id DESC);
+
+    CREATE TABLE IF NOT EXISTS password_reset_tokens (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      expires_at TEXT NOT NULL,
+      used_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_hash ON password_reset_tokens(token_hash);
+
+    CREATE TABLE IF NOT EXISTS revoked_tokens (
+      jti TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      expires_at TEXT NOT NULL,
+      revoked_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_revoked_tokens_expires ON revoked_tokens(expires_at);
   `);
 
   // Safe migration for databases created before review_note/status_updated_at existed.
@@ -208,6 +254,11 @@ function openDatabase(dbPath) {
     ['skills', "TEXT NOT NULL DEFAULT ''"],
     ['role', "TEXT NOT NULL DEFAULT 'user'"],
     ['is_suspended', 'INTEGER NOT NULL DEFAULT 0'],
+    ['token_version', 'INTEGER NOT NULL DEFAULT 0'],
+    ['failed_login_attempts', 'INTEGER NOT NULL DEFAULT 0'],
+    ['locked_until', 'TEXT'],
+    ['profile_visibility', "TEXT NOT NULL DEFAULT 'public'"],
+    ['share_contact_on_apply', 'INTEGER NOT NULL DEFAULT 1'],
   ]) {
     if (!existingColumns.has(colName)) {
       db.exec(`ALTER TABLE users ADD COLUMN ${colName} ${colDef};`);

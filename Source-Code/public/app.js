@@ -2,6 +2,7 @@
 
 const TOKEN_STORAGE_KEY = 'jobora_auth_token';
 
+const globalLoader = document.getElementById('global-loader');
 const pageContainer = document.getElementById('page-container');
 const adminBtn = document.getElementById('admin-btn');
 const notificationsBtn = document.getElementById('notifications-btn');
@@ -18,6 +19,16 @@ const loginForm = document.getElementById('login-form');
 const loginSubmitBtn = document.getElementById('login-submit-btn');
 const toggleLoginPasswordBtn = document.getElementById('toggle-login-password');
 const loginPasswordInput = document.getElementById('login-password');
+const openForgotBtn = document.getElementById('open-forgot-btn');
+const recoveryPanel = document.getElementById('recovery-panel');
+const backToLoginBtn = document.getElementById('back-to-login-btn');
+const forgotForm = document.getElementById('forgot-form');
+const forgotEmailInput = document.getElementById('forgot-email');
+const forgotSubmitBtn = document.getElementById('forgot-submit-btn');
+const resetForm = document.getElementById('reset-form');
+const resetTokenInput = document.getElementById('reset-token');
+const resetNewPasswordInput = document.getElementById('reset-new-password');
+const resetSubmitBtn = document.getElementById('reset-submit-btn');
 
 const registerForm = document.getElementById('register-form');
 const submitBtn = document.getElementById('submit-btn');
@@ -57,6 +68,8 @@ const adminReportStatusFilter = document.getElementById('admin-report-status-fil
 const adminReportsList = document.getElementById('admin-reports-list');
 const adminRoleBreakdown = document.getElementById('admin-role-breakdown');
 const adminRbacMatrix = document.getElementById('admin-rbac-matrix');
+const adminAuditOutcomeFilter = document.getElementById('admin-audit-outcome-filter');
+const adminAuditActionFilter = document.getElementById('admin-audit-action-filter');
 const adminAuditLogs = document.getElementById('admin-audit-logs');
 const reportJobBtn = document.getElementById('report-job-btn');
 const profileView = document.getElementById('profile-view');
@@ -134,6 +147,10 @@ const profileForm = document.getElementById('profile-form');
 const profileMeta = document.getElementById('profile-meta');
 const saveProfileBtn = document.getElementById('save-profile-btn');
 const verifySessionBtn = document.getElementById('verify-session-btn');
+const logoutAllBtn = document.getElementById('logout-all-btn');
+const deleteAccountForm = document.getElementById('delete-account-form');
+const deleteAccountPasswordInput = document.getElementById('delete-account-password');
+const deleteAccountBtn = document.getElementById('delete-account-btn');
 
 // Messages elements
 const conversationsCount = document.getElementById('conversations-count');
@@ -224,7 +241,16 @@ const EDIT_JOB_ERROR_MAP = {
   description: 'edit-job-description',
 };
 
-function setBanner(message, type = 'error') {
+let activeRequests = 0;
+
+function setLoadingDelta(delta) {
+  activeRequests = Math.max(0, activeRequests + delta);
+  if (globalLoader) {
+    globalLoader.hidden = activeRequests === 0;
+  }
+}
+
+function setBanner(message, type = 'error', retryHandler = null) {
   if (!message) {
     banner.hidden = true;
     banner.textContent = '';
@@ -233,8 +259,24 @@ function setBanner(message, type = 'error') {
   }
   banner.textContent = message;
   banner.classList.toggle('success', type === 'success');
+  if (typeof retryHandler === 'function') {
+    const retryBtn = document.createElement('button');
+    retryBtn.type = 'button';
+    retryBtn.className = 'banner-retry-btn';
+    retryBtn.textContent = 'Retry';
+    retryBtn.addEventListener('click', () => {
+      setBanner('');
+      retryHandler();
+    });
+    banner.appendChild(retryBtn);
+  }
   banner.hidden = false;
 }
+
+window.addEventListener('unhandledrejection', (event) => {
+  event.preventDefault();
+  setBanner('An unexpected error occurred. Please try again.');
+});
 
 function setFieldError(inputId, message) {
   const input = document.getElementById(inputId);
@@ -284,9 +326,23 @@ async function apiFetch(path, options = {}) {
   if (options.body && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
   }
-  const response = await fetch(path, { ...options, headers });
-  const data = await response.json().catch(() => ({}));
-  return { response, data };
+  const controller = new AbortController();
+  const timeoutMs = Number(options.timeoutMs || 15000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  setLoadingDelta(1);
+  try {
+    const response = await fetch(path, { ...options, headers, signal: controller.signal });
+    const data = await response.json().catch(() => ({}));
+    return { response, data };
+  } catch (err) {
+    if (err && err.name === 'AbortError') {
+      throw new Error('Request timed out. Please check your connection and retry.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    setLoadingDelta(-1);
+  }
 }
 
 function formatRelativeTime(isoString) {
@@ -321,6 +377,7 @@ function switchAuthMode(mode) {
 
   loginForm.hidden = !isLogin;
   registerForm.hidden = isLogin;
+  recoveryPanel.hidden = true;
 
   pageTitle.textContent = isLogin ? 'Sign in to Jobora' : 'Create your account';
   pageSubtitle.textContent = isLogin
@@ -444,6 +501,10 @@ function populateProfileForm(profile) {
   document.getElementById('profile-location').value = profile.location || '';
   document.getElementById('profile-skills').value = profile.skills || '';
   document.getElementById('profile-bio').value = profile.bio || '';
+  const visEl = document.getElementById('profile-visibility');
+  if (visEl) visEl.value = profile.profileVisibility || 'public';
+  const shareEl = document.getElementById('profile-share-contact');
+  if (shareEl) shareEl.checked = profile.shareContactOnApply !== false;
 
   const updated = profile.updatedAt ? new Date(profile.updatedAt).toLocaleString() : '—';
   const expiry = currentTokenExpiry ? new Date(currentTokenExpiry).toLocaleString() : '—';
@@ -1634,7 +1695,15 @@ async function loadAdminDashboard() {
         adminRbacMatrix.appendChild(card);
       }
 
-      const logs = rbacRes.data.auditLogs || [];
+      const logsParams = new URLSearchParams({ limit: '50' });
+      const outVal = adminAuditOutcomeFilter?.value || 'all';
+      const actVal = adminAuditActionFilter?.value || 'all';
+      if (outVal !== 'all') logsParams.set('outcome', outVal);
+      if (actVal !== 'all') logsParams.set('action', actVal);
+      const actLogsRes = await apiFetch(`/api/admin/activity-logs?${logsParams.toString()}`);
+      const logs = actLogsRes.response.ok
+        ? actLogsRes.data.logs || []
+        : rbacRes.data.auditLogs || [];
       if (logs.length === 0) {
         const empty = document.createElement('p');
         empty.className = 'empty-state';
@@ -2485,6 +2554,8 @@ profileForm.addEventListener('submit', async (event) => {
     location: document.getElementById('profile-location').value,
     skills: document.getElementById('profile-skills').value,
     bio: document.getElementById('profile-bio').value,
+    profileVisibility: document.getElementById('profile-visibility').value,
+    shareContactOnApply: document.getElementById('profile-share-contact').checked,
   };
 
   saveProfileBtn.disabled = true;
@@ -2616,7 +2687,138 @@ verifySessionBtn.addEventListener('click', async () => {
 
 goToLoginBtn.addEventListener('click', () => switchAuthMode('login'));
 
-headerSignoutBtn.addEventListener('click', () => {
+openForgotBtn.addEventListener('click', () => {
+  clearErrors();
+  authTabs.hidden = true;
+  loginForm.hidden = true;
+  registerForm.hidden = true;
+  recoveryPanel.hidden = false;
+  pageTitle.textContent = 'Recover your account';
+  pageSubtitle.textContent = 'Request a one-time recovery token and set a strong new password.';
+});
+
+backToLoginBtn.addEventListener('click', () => switchAuthMode('login'));
+
+forgotForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  setBanner('');
+  setFieldError('forgot-email', '');
+  forgotSubmitBtn.disabled = true;
+  try {
+    const { response, data } = await apiFetch('/api/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email: forgotEmailInput.value }),
+    });
+    if (!response.ok) {
+      setFieldError('forgot-email', data.fields?.email || '');
+      setBanner(data.error || 'Could not request password reset.');
+      return;
+    }
+    if (data.recoveryToken) {
+      resetTokenInput.value = data.recoveryToken;
+    }
+    setBanner(data.message || 'Recovery instructions prepared.', 'success');
+  } catch (err) {
+    setBanner(err.message || 'Network error while requesting recovery.', 'error', () =>
+      forgotForm.requestSubmit()
+    );
+  } finally {
+    forgotSubmitBtn.disabled = false;
+  }
+});
+
+resetForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  setBanner('');
+  setFieldError('reset-token', '');
+  setFieldError('reset-new-password', '');
+  resetSubmitBtn.disabled = true;
+  try {
+    const { response, data } = await apiFetch('/api/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({
+        token: resetTokenInput.value,
+        newPassword: resetNewPasswordInput.value,
+      }),
+    });
+    if (!response.ok) {
+      setFieldError('reset-token', data.fields?.token || '');
+      setFieldError('reset-new-password', data.fields?.newPassword || '');
+      setBanner(data.error || 'Could not reset password.');
+      return;
+    }
+    resetForm.reset();
+    forgotForm.reset();
+    switchAuthMode('login');
+    setBanner(data.message || 'Password reset successful. Sign in now.', 'success');
+  } catch (err) {
+    setBanner(err.message || 'Network error while resetting password.');
+  } finally {
+    resetSubmitBtn.disabled = false;
+  }
+});
+
+adminAuditOutcomeFilter.addEventListener('change', () => loadAdminDashboard());
+adminAuditActionFilter.addEventListener('change', () => loadAdminDashboard());
+
+logoutAllBtn.addEventListener('click', async () => {
+  try {
+    const { response, data } = await apiFetch('/api/auth/logout-all', { method: 'POST' });
+    if (!response.ok) {
+      setBanner(data.error || 'Could not revoke all sessions.');
+      return;
+    }
+    setStoredToken('');
+    currentTokenExpiry = '';
+    currentUser = null;
+    switchAuthMode('login');
+    setBanner('All active sessions have been signed out.', 'success');
+  } catch {
+    setBanner('Network error while signing out all devices.');
+  }
+});
+
+deleteAccountForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  setBanner('');
+  setFieldError('delete-account-password', '');
+  const password = deleteAccountPasswordInput.value;
+  if (!password) {
+    setFieldError('delete-account-password', 'Current password is required.');
+    return;
+  }
+  deleteAccountBtn.disabled = true;
+  try {
+    const { response, data } = await apiFetch('/api/auth/account', {
+      method: 'DELETE',
+      body: JSON.stringify({ password }),
+    });
+    if (!response.ok) {
+      setFieldError('delete-account-password', data.fields?.password || '');
+      setBanner(data.error || 'Could not delete account.');
+      return;
+    }
+    deleteAccountForm.reset();
+    setStoredToken('');
+    currentTokenExpiry = '';
+    currentUser = null;
+    switchAuthMode('login');
+    setBanner(data.message || 'Account permanently deleted.', 'success');
+  } catch {
+    setBanner('Network error while deleting account.');
+  } finally {
+    deleteAccountBtn.disabled = false;
+  }
+});
+
+headerSignoutBtn.addEventListener('click', async () => {
+  if (getStoredToken()) {
+    try {
+      await apiFetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // clear local session even if server logout call fails
+    }
+  }
   setStoredToken('');
   currentTokenExpiry = '';
   currentUser = null;

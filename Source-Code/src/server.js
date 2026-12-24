@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
@@ -18,7 +19,12 @@ const {
   getRbacMatrix,
   createAuditLogger,
 } = require('./rbac');
-const { applySecurityHeaders, createRateLimiter, readJsonBody } = require('./security');
+const {
+  applySecurityHeaders,
+  evaluateCors,
+  createRateLimiter,
+  readJsonBody,
+} = require('./security');
 const { extractBearerToken, verifyJwt } = require('./jwt');
 
 const MIME_TYPES = {
@@ -45,6 +51,8 @@ function getClientIp(req) {
   return req.socket?.remoteAddress || 'unknown';
 }
 
+const FORBIDDEN_STATIC_PATTERN = /(?:^|\/)\.|(?:\.(?:sqlite|db|env|log|bak|key|pem|map))$/i;
+
 function serveStatic(res, publicDir, requestPathname) {
   const decoded = (() => {
     try {
@@ -56,6 +64,11 @@ function serveStatic(res, publicDir, requestPathname) {
 
   if (decoded === null || decoded.includes('\0')) {
     sendJson(res, 400, { error: 'Invalid request path.' });
+    return;
+  }
+
+  if (FORBIDDEN_STATIC_PATTERN.test(decoded)) {
+    sendJson(res, 403, { error: 'Forbidden.' });
     return;
   }
 
@@ -93,7 +106,12 @@ function createApp(overrides = {}) {
     issuer: config.jwtIssuer,
     audience: config.jwtAudience,
   };
-  const authService = createAuthService(db, jwtConfig);
+  const authService = createAuthService(db, jwtConfig, {
+    maxFailedLogins: config.maxFailedLogins,
+    lockoutDurationMs: config.lockoutDurationMs,
+    resetTokenTtlSec: config.resetTokenTtlSec,
+    exposeResetToken: config.exposeResetToken,
+  });
   const profileService = createProfileService(db);
   const notificationService = createNotificationService(db);
   const messagingService = createMessagingService(db, notificationService);
@@ -104,11 +122,19 @@ function createApp(overrides = {}) {
   const adminSeedReady = config.adminSeed
     ? adminService.seedAdminAccount(config.adminSeed)
     : Promise.resolve(false);
+  const checkApiRateLimit = createRateLimiter({
+    max: config.apiRateLimitMax,
+    windowMs: config.apiRateLimitWindowMs,
+  });
   const checkRegisterRateLimit = createRateLimiter({
     max: config.rateLimitMax,
     windowMs: config.rateLimitWindowMs,
   });
   const checkLoginRateLimit = createRateLimiter({
+    max: config.rateLimitMax,
+    windowMs: config.rateLimitWindowMs,
+  });
+  const checkResetRateLimit = createRateLimiter({
     max: config.rateLimitMax,
     windowMs: config.rateLimitWindowMs,
   });
@@ -134,12 +160,33 @@ function createApp(overrides = {}) {
       return null;
     }
 
+    if (authService.isTokenRevoked(verification.payload.jti)) {
+      res.setHeader('WWW-Authenticate', 'Bearer error="invalid_token"');
+      sendJson(res, 401, {
+        error: 'Session has been logged out. Please sign in again.',
+        code: 'TOKEN_REVOKED',
+      });
+      return null;
+    }
+
     const user = authService.getUserById(verification.payload.sub);
     if (!user) {
       res.setHeader('WWW-Authenticate', 'Bearer error="invalid_token"');
       sendJson(res, 401, {
         error: 'Account no longer exists.',
         code: 'USER_NOT_FOUND',
+      });
+      return null;
+    }
+
+    if (
+      verification.payload.ver !== undefined &&
+      Number(verification.payload.ver) !== Number(user.tokenVersion || 0)
+    ) {
+      res.setHeader('WWW-Authenticate', 'Bearer error="invalid_token"');
+      sendJson(res, 401, {
+        error: 'Session is no longer valid. Please sign in again.',
+        code: 'TOKEN_REVOKED',
       });
       return null;
     }
@@ -161,6 +208,7 @@ function createApp(overrides = {}) {
 
     return {
       user,
+      tokenPayload: verification.payload,
       tokenExpiresAt: new Date(verification.payload.exp * 1000).toISOString(),
     };
   }
@@ -206,15 +254,45 @@ function createApp(overrides = {}) {
   }
 
   const server = http.createServer(async (req, res) => {
-    applySecurityHeaders(res);
+    const requestId = crypto.randomUUID();
+    applySecurityHeaders(res, requestId);
 
-    let url;
     try {
-      url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-    } catch {
-      sendJson(res, 400, { error: 'Malformed URL.' });
-      return;
-    }
+      const cors = evaluateCors(req, res, config.allowedOrigins);
+      if (!cors.allowed) {
+        sendJson(res, 403, {
+          error: 'Origin not allowed by CORS policy.',
+          code: 'CORS_FORBIDDEN',
+          requestId,
+        });
+        return;
+      }
+      if (cors.isPreflight) {
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+
+      let url;
+      try {
+        url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+      } catch {
+        sendJson(res, 400, { error: 'Malformed URL.', requestId });
+        return;
+      }
+
+      if (url.pathname.startsWith('/api/') && url.pathname !== '/api/health') {
+        const apiLimit = checkApiRateLimit(getClientIp(req));
+        if (!apiLimit.allowed) {
+          res.setHeader('Retry-After', String(apiLimit.retryAfterSec));
+          sendJson(res, 429, {
+            error: 'Rate limit exceeded. Please slow down and try again shortly.',
+            code: 'RATE_LIMITED',
+            requestId,
+          });
+          return;
+        }
+      }
 
     if (req.method === 'GET' && url.pathname === '/api/health') {
       sendJson(res, 200, { status: 'ok', service: 'jobora-api' });
@@ -261,6 +339,15 @@ function createApp(overrides = {}) {
           message: 'Account created successfully.',
           user: result.user,
         });
+        auditLogger.record({
+          actorUserId: result.user.id,
+          actorRole: result.user.role,
+          action: 'auth:register',
+          resourceType: 'user',
+          resourceId: result.user.id,
+          outcome: 'ALLOWED',
+          details: 'New user registered',
+        });
       } catch (err) {
         console.error('[jobora] registration error:', err.message);
         sendJson(res, 500, { error: 'Internal server error.' });
@@ -298,12 +385,40 @@ function createApp(overrides = {}) {
       try {
         const result = await authService.loginUser(body);
         if (!result.ok) {
+          if (result.status === 423) {
+            res.setHeader('Retry-After', String(result.retryAfterSec || 900));
+            auditLogger.record({
+              actorUserId: result.userId ?? null,
+              actorRole: 'anonymous',
+              action: 'auth:login_locked',
+              resourceType: 'auth',
+              outcome: 'DENIED',
+              details: 'Account locked due to repeated failed login attempts',
+            });
+          } else if (result.status === 401 || result.status === 403) {
+            auditLogger.record({
+              actorUserId: result.userId ?? null,
+              actorRole: 'anonymous',
+              action: 'auth:login_failed',
+              resourceType: 'auth',
+              outcome: 'DENIED',
+              details: result.error,
+            });
+          }
           const responseBody = result.fields
             ? { error: result.error, fields: result.fields }
-            : { error: result.error };
+            : { error: result.error, ...(result.code ? { code: result.code } : {}) };
           sendJson(res, result.status, responseBody);
           return;
         }
+        auditLogger.record({
+          actorUserId: result.user.id,
+          actorRole: result.user.role,
+          action: 'auth:login_success',
+          resourceType: 'auth',
+          outcome: 'ALLOWED',
+          details: 'User logged in',
+        });
         sendJson(res, 200, {
           message: 'Login successful.',
           token: result.token,
@@ -334,6 +449,177 @@ function createApp(overrides = {}) {
         permissions: getEffectivePermissions(auth.user.role),
         tokenExpiresAt: auth.tokenExpiresAt,
       });
+      return;
+    }
+
+    if (url.pathname === '/api/auth/logout') {
+      if (req.method !== 'POST') {
+        res.setHeader('Allow', 'POST');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      authService.logoutSession(auth.user.id, auth.tokenPayload.jti, auth.tokenPayload.exp);
+      auditLogger.record({
+        actorUserId: auth.user.id,
+        actorRole: auth.user.role,
+        action: 'auth:logout',
+        resourceType: 'auth',
+        outcome: 'ALLOWED',
+        details: 'Session token revoked',
+      });
+      sendJson(res, 200, { message: 'Signed out securely.' });
+      return;
+    }
+
+    if (url.pathname === '/api/auth/logout-all') {
+      if (req.method !== 'POST') {
+        res.setHeader('Allow', 'POST');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      authService.logoutAllSessions(auth.user.id);
+      auditLogger.record({
+        actorUserId: auth.user.id,
+        actorRole: auth.user.role,
+        action: 'auth:logout_all',
+        resourceType: 'auth',
+        outcome: 'ALLOWED',
+        details: 'All active sessions revoked',
+      });
+      sendJson(res, 200, { message: 'All sessions have been signed out.' });
+      return;
+    }
+
+    if (url.pathname === '/api/auth/forgot-password') {
+      if (req.method !== 'POST') {
+        res.setHeader('Allow', 'POST');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const limit = checkResetRateLimit(getClientIp(req));
+      if (!limit.allowed) {
+        res.setHeader('Retry-After', String(limit.retryAfterSec));
+        sendJson(res, 429, {
+          error: 'Too many password recovery attempts. Please try again later.',
+        });
+        return;
+      }
+
+      let body;
+      try {
+        body = await readJsonBody(req, config.maxBodyBytes);
+      } catch (err) {
+        if (err.statusCode === 413) res.setHeader('Connection', 'close');
+        sendJson(res, err.statusCode || 400, { error: err.message });
+        return;
+      }
+
+      const result = authService.requestPasswordReset(body);
+      if (result.ok) {
+        auditLogger.record({
+          actorUserId: result.userId ?? null,
+          actorRole: 'anonymous',
+          action: 'auth:password_reset_requested',
+          resourceType: 'auth',
+          outcome: 'ALLOWED',
+          details: 'Password recovery requested',
+        });
+        const responseBody = { message: result.message };
+        if (result.recoveryToken) {
+          responseBody.recoveryToken = result.recoveryToken;
+          responseBody.expiresAt = result.expiresAt;
+        }
+        sendJson(res, 200, responseBody);
+        return;
+      }
+      sendJson(res, result.status, { error: result.error, fields: result.fields });
+      return;
+    }
+
+    if (url.pathname === '/api/auth/reset-password') {
+      if (req.method !== 'POST') {
+        res.setHeader('Allow', 'POST');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const limit = checkResetRateLimit(getClientIp(req));
+      if (!limit.allowed) {
+        res.setHeader('Retry-After', String(limit.retryAfterSec));
+        sendJson(res, 429, {
+          error: 'Too many password reset attempts. Please try again later.',
+        });
+        return;
+      }
+
+      let body;
+      try {
+        body = await readJsonBody(req, config.maxBodyBytes);
+      } catch (err) {
+        if (err.statusCode === 413) res.setHeader('Connection', 'close');
+        sendJson(res, err.statusCode || 400, { error: err.message });
+        return;
+      }
+
+      const result = await authService.resetPassword(body);
+      if (result.ok) {
+        auditLogger.record({
+          actorUserId: result.userId ?? null,
+          actorRole: 'user',
+          action: 'auth:password_reset_completed',
+          resourceType: 'auth',
+          outcome: 'ALLOWED',
+          details: 'Password reset completed and prior sessions revoked',
+        });
+        sendJson(res, 200, { message: result.message });
+        return;
+      }
+      sendJson(res, result.status, { error: result.error, fields: result.fields });
+      return;
+    }
+
+    if (url.pathname === '/api/auth/account') {
+      if (req.method !== 'DELETE') {
+        res.setHeader('Allow', 'DELETE');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      let body;
+      try {
+        body = await readJsonBody(req, config.maxBodyBytes);
+      } catch (err) {
+        if (err.statusCode === 413) res.setHeader('Connection', 'close');
+        sendJson(res, err.statusCode || 400, { error: err.message });
+        return;
+      }
+
+      const result = await authService.deleteAccount(auth.user.id, body);
+      if (result.ok) {
+        auditLogger.record({
+          actorUserId: null,
+          actorRole: auth.user.role,
+          action: 'auth:account_deleted',
+          resourceType: 'user',
+          outcome: 'ALLOWED',
+          details: 'User deleted their account and associated records',
+        });
+        sendJson(res, 200, { message: result.message });
+        return;
+      }
+      sendJson(res, result.status, { error: result.error, fields: result.fields });
       return;
     }
 
@@ -403,7 +689,7 @@ function createApp(overrides = {}) {
 
       const targetId = userProfileMatch[1];
       if (req.method === 'GET') {
-        const result = profileService.getProfile(targetId, auth.user.id);
+        const result = profileService.getProfile(targetId, auth.user.id, auth.user.role);
         sendJson(
           res,
           result.status,
@@ -563,6 +849,17 @@ function createApp(overrides = {}) {
       }
 
       const result = jobService.createJob(auth.user, body);
+      if (result.ok) {
+        auditLogger.record({
+          actorUserId: auth.user.id,
+          actorRole: auth.user.role,
+          action: 'job:created',
+          resourceType: 'job',
+          resourceId: result.job.id,
+          outcome: 'ALLOWED',
+          details: `Created job "${result.job.title}" (${result.job.category})`,
+        });
+      }
       sendJson(
         res,
         result.status,
@@ -610,6 +907,17 @@ function createApp(overrides = {}) {
 
       const result = jobService.updateJobStatus(auth.user.id, jobStatusMatch[1], body);
       recordIfDenied(auth, 'job:status_update', 'job', jobStatusMatch[1], result);
+      if (result.ok) {
+        auditLogger.record({
+          actorUserId: auth.user.id,
+          actorRole: auth.user.role,
+          action: 'job:status_updated',
+          resourceType: 'job',
+          resourceId: jobStatusMatch[1],
+          outcome: 'ALLOWED',
+          details: `Updated job status to ${result.job.status}`,
+        });
+      }
       sendJson(
         res,
         result.status,
@@ -655,6 +963,17 @@ function createApp(overrides = {}) {
 
         const result = jobService.updateJob(auth.user.id, jobItemMatch[1], body);
         recordIfDenied(auth, 'job:update', 'job', jobItemMatch[1], result);
+        if (result.ok) {
+          auditLogger.record({
+            actorUserId: auth.user.id,
+            actorRole: auth.user.role,
+            action: 'job:updated',
+            resourceType: 'job',
+            resourceId: jobItemMatch[1],
+            outcome: 'ALLOWED',
+            details: `Updated job "${result.job.title}"`,
+          });
+        }
         sendJson(
           res,
           result.status,
@@ -697,6 +1016,17 @@ function createApp(overrides = {}) {
       }
 
       const result = jobService.applyToJob(auth.user.id, jobApplyMatch[1], body);
+      if (result.ok) {
+        auditLogger.record({
+          actorUserId: auth.user.id,
+          actorRole: auth.user.role,
+          action: 'application:submitted',
+          resourceType: 'application',
+          resourceId: result.application.id,
+          outcome: 'ALLOWED',
+          details: `Applied to job #${jobApplyMatch[1]}`,
+        });
+      }
       sendJson(
         res,
         result.status,
@@ -785,6 +1115,20 @@ function createApp(overrides = {}) {
 
       const result = jobService.updateApplicationStatus(auth.user.id, appStatusMatch[1], body);
       recordIfDenied(auth, 'application:status_update', 'application', appStatusMatch[1], result);
+      if (result.ok) {
+        auditLogger.record({
+          actorUserId: auth.user.id,
+          actorRole: auth.user.role,
+          action:
+            result.application.status === 'Withdrawn'
+              ? 'application:withdrawn'
+              : 'application:status_updated',
+          resourceType: 'application',
+          resourceId: appStatusMatch[1],
+          outcome: 'ALLOWED',
+          details: `Application status changed to ${result.application.status}`,
+        });
+      }
       sendJson(
         res,
         result.status,
@@ -1006,6 +1350,22 @@ function createApp(overrides = {}) {
       return;
     }
 
+    if (url.pathname === '/api/admin/activity-logs') {
+      if (req.method !== 'GET') {
+        res.setHeader('Allow', 'GET');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+      if (!requirePermission(req, res, 'admin:rbac:read', 'activity_logs')) return;
+      const outcome = url.searchParams.get('outcome') || 'all';
+      const action = url.searchParams.get('action') || 'all';
+      const limit = Number(url.searchParams.get('limit') || 50);
+      sendJson(res, 200, {
+        logs: auditLogger.listRecent({ limit, outcome, action }),
+      });
+      return;
+    }
+
     if (url.pathname === '/api/admin/rbac') {
       if (req.method !== 'GET') {
         res.setHeader('Allow', 'GET');
@@ -1222,6 +1582,18 @@ function createApp(overrides = {}) {
     }
 
     serveStatic(res, config.publicDir, url.pathname);
+    } catch (err) {
+      console.error('[jobora] unhandled server error:', requestId, err && err.message ? err.message : err);
+      if (!res.headersSent) {
+        sendJson(res, 500, {
+          error: 'An unexpected server error occurred. Please try again.',
+          code: 'INTERNAL_ERROR',
+          requestId,
+        });
+      } else {
+        res.end();
+      }
+    }
   });
 
   function close() {

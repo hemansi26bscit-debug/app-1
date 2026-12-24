@@ -221,6 +221,8 @@ function validateOptionalText(value, fieldLabel, maxLength) {
   return { valid: true, provided: true, value: normalized, error: null };
 }
 
+const PROFILE_VISIBILITIES = ['public', 'employers', 'private'];
+
 function validateProfileUpdateInput(payload) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     return {
@@ -254,6 +256,26 @@ function validateProfileUpdateInput(payload) {
     const check = validateOptionalText(payload[key], label, maxLen);
     if (!check.valid) errors[key] = check.error;
     else if (check.provided) data[key] = check.value;
+  }
+
+  if (payload.profileVisibility !== undefined) {
+    const rawVis =
+      typeof payload.profileVisibility === 'string'
+        ? payload.profileVisibility.trim().toLowerCase()
+        : '';
+    if (!PROFILE_VISIBILITIES.includes(rawVis)) {
+      errors.profileVisibility = `Select a valid visibility (${PROFILE_VISIBILITIES.join(', ')}).`;
+    } else {
+      data.profileVisibility = rawVis;
+    }
+  }
+
+  if (payload.shareContactOnApply !== undefined) {
+    if (typeof payload.shareContactOnApply !== 'boolean') {
+      errors.shareContactOnApply = 'shareContactOnApply must be a boolean.';
+    } else {
+      data.shareContactOnApply = payload.shareContactOnApply;
+    }
   }
 
   if (Object.keys(errors).length > 0) {
@@ -665,6 +687,62 @@ function validateReportUpdateInput(payload) {
   return { valid: true, errors: {}, data };
 }
 
+function validateForgotPasswordInput(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return {
+      valid: false,
+      errors: { form: 'Request body must be a JSON object.' },
+      data: null,
+    };
+  }
+  const emailCheck = validateEmail(payload.email);
+  if (!emailCheck.valid) {
+    return { valid: false, errors: { email: emailCheck.error }, data: null };
+  }
+  return { valid: true, errors: {}, data: { email: emailCheck.value } };
+}
+
+function validateResetPasswordInput(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return {
+      valid: false,
+      errors: { form: 'Request body must be a JSON object.' },
+      data: null,
+    };
+  }
+  const errors = {};
+  const token = typeof payload.token === 'string' ? payload.token.trim() : '';
+  if (!token || token.length < 20 || token.length > 256) {
+    errors.token = 'A valid password recovery token is required.';
+  }
+  const pwCheck = validatePassword(payload.newPassword);
+  if (!pwCheck.valid) {
+    errors.newPassword = pwCheck.error;
+  }
+  if (Object.keys(errors).length > 0) {
+    return { valid: false, errors, data: null };
+  }
+  return { valid: true, errors: {}, data: { token, newPassword: payload.newPassword } };
+}
+
+function validateDeleteAccountInput(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return {
+      valid: false,
+      errors: { form: 'Request body must be a JSON object.' },
+      data: null,
+    };
+  }
+  if (typeof payload.password !== 'string' || payload.password.length === 0) {
+    return {
+      valid: false,
+      errors: { password: 'Enter your current password to confirm account deletion.' },
+      data: null,
+    };
+  }
+  return { valid: true, errors: {}, data: { password: payload.password } };
+}
+
 module.exports = {
   JOB_CATEGORIES,
   WORK_MODES,
@@ -673,6 +751,7 @@ module.exports = {
   JOB_STATUS_TRANSITIONS,
   APPLICATION_STATUSES,
   USER_ROLES,
+  PROFILE_VISIBILITIES,
   REPORT_TARGET_TYPES,
   REPORT_STATUSES,
   normalizeName,
@@ -684,6 +763,9 @@ module.exports = {
   validatePassword,
   validateRegistrationInput,
   validateLoginInput,
+  validateForgotPasswordInput,
+  validateResetPasswordInput,
+  validateDeleteAccountInput,
   validateProfileUpdateInput,
   validateMessageInput,
   validateJobPostInput,

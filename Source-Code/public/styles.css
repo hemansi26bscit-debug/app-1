@@ -1004,3 +1004,47 @@ select[aria-invalid="true"] {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* Global loading bar & recovery UI */
+.global-loader {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, var(--primary), transparent);
+  background-size: 200% 100%;
+  animation: jobora-loading 1.1s linear infinite;
+  z-index: 9999;
+}
+
+@keyframes jobora-loading {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.auth-links {
+  margin-top: 10px;
+  text-align: center;
+}
+
+.account-security-card {
+  margin-top: 20px;
+  border-color: var(--danger-border);
+}
+
+.banner-retry-btn {
+  margin-left: 10px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}

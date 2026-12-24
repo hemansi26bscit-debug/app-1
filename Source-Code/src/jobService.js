@@ -7,6 +7,7 @@ const {
   validateJobApplicationInput,
   validateApplicationStatusInput,
 } = require('./validation');
+const { maskEmail, maskPhone } = require('./privacy');
 
 function escapeLike(value) {
   return value.replace(/[\\%_]/g, '\\$&');
@@ -184,7 +185,7 @@ function createJobService(db, notificationService = null) {
     SELECT a.id, a.job_id, a.user_id, a.cover_note, a.status, a.review_note, a.applied_at, a.status_updated_at,
            u.full_name AS applicant_name, u.email AS applicant_email,
            u.phone AS applicant_phone, u.headline AS applicant_headline,
-           u.skills AS applicant_skills
+           u.skills AS applicant_skills, u.share_contact_on_apply
     FROM job_applications a
     JOIN users u ON u.id = a.user_id
     WHERE a.job_id = ?
@@ -652,7 +653,7 @@ function createJobService(db, notificationService = null) {
              j.title AS job_title, j.company AS job_company,
              u.full_name AS applicant_name, u.email AS applicant_email,
              u.phone AS applicant_phone, u.headline AS applicant_headline,
-             u.skills AS applicant_skills
+             u.skills AS applicant_skills, u.share_contact_on_apply
       FROM job_applications a
       JOIN jobs j ON j.id = a.job_id
       JOIN users u ON u.id = a.user_id
@@ -661,23 +662,27 @@ function createJobService(db, notificationService = null) {
       LIMIT 100
     `;
 
-    const applications = db.prepare(sql).all(...params).map((row) => ({
-      id: row.id,
-      jobId: row.job_id,
-      jobTitle: row.job_title,
-      jobCompany: row.job_company,
-      applicantId: row.user_id,
-      name: row.applicant_name,
-      email: row.applicant_email,
-      phone: row.applicant_phone,
-      headline: row.applicant_headline || '',
-      skills: row.applicant_skills || '',
-      coverNote: row.cover_note,
-      status: row.status,
-      reviewNote: row.review_note || '',
-      appliedAt: row.applied_at,
-      statusUpdatedAt: row.status_updated_at || row.applied_at,
-    }));
+    const applications = db.prepare(sql).all(...params).map((row) => {
+      const shareContact = Boolean(row.share_contact_on_apply ?? 1);
+      return {
+        id: row.id,
+        jobId: row.job_id,
+        jobTitle: row.job_title,
+        jobCompany: row.job_company,
+        applicantId: row.user_id,
+        name: row.applicant_name,
+        email: shareContact ? row.applicant_email : maskEmail(row.applicant_email),
+        phone: shareContact ? row.applicant_phone : maskPhone(row.applicant_phone),
+        contactMasked: !shareContact,
+        headline: row.applicant_headline || '',
+        skills: row.applicant_skills || '',
+        coverNote: row.cover_note,
+        status: row.status,
+        reviewNote: row.review_note || '',
+        appliedAt: row.applied_at,
+        statusUpdatedAt: row.status_updated_at || row.applied_at,
+      };
+    });
 
     const countsRows = db
       .prepare(`
@@ -719,21 +724,25 @@ function createJobService(db, notificationService = null) {
       };
     }
 
-    const applicants = listJobApplicantsStmt.all(id).map((row) => ({
-      id: row.id,
-      jobId: row.job_id,
-      applicantId: row.user_id,
-      name: row.applicant_name,
-      email: row.applicant_email,
-      phone: row.applicant_phone,
-      headline: row.applicant_headline || '',
-      skills: row.applicant_skills || '',
-      coverNote: row.cover_note,
-      status: row.status,
-      reviewNote: row.review_note || '',
-      appliedAt: row.applied_at,
-      statusUpdatedAt: row.status_updated_at || row.applied_at,
-    }));
+    const applicants = listJobApplicantsStmt.all(id).map((row) => {
+      const shareContact = Boolean(row.share_contact_on_apply ?? 1);
+      return {
+        id: row.id,
+        jobId: row.job_id,
+        applicantId: row.user_id,
+        name: row.applicant_name,
+        email: shareContact ? row.applicant_email : maskEmail(row.applicant_email),
+        phone: shareContact ? row.applicant_phone : maskPhone(row.applicant_phone),
+        contactMasked: !shareContact,
+        headline: row.applicant_headline || '',
+        skills: row.applicant_skills || '',
+        coverNote: row.cover_note,
+        status: row.status,
+        reviewNote: row.review_note || '',
+        appliedAt: row.applied_at,
+        statusUpdatedAt: row.status_updated_at || row.applied_at,
+      };
+    });
 
     return { ok: true, status: 200, applicants };
   }

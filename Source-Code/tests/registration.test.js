@@ -41,7 +41,7 @@ test('Jobora user registration API & security', async (t) => {
     assert.equal(body.service, 'jobora-api');
   });
 
-  await t.test('registers a valid user, normalizes fields, and hashes password with scrypt', async () => {
+  await t.test('registers a valid user, normalizes fields, and hashes password with argon2id', async () => {
     const res = await postJson(`${baseUrl}/api/auth/register`, {
       name: '  Aarav   Sharma  ',
       email: '  Aarav.Sharma@Example.COM ',
@@ -61,7 +61,7 @@ test('Jobora user registration API & security', async (t) => {
     const row = app.db
       .prepare('SELECT password_hash FROM users WHERE email = ?')
       .get('aarav.sharma@example.com');
-    assert.ok(row.password_hash.startsWith('scrypt$'));
+    assert.ok(row.password_hash.startsWith('argon2id$'));
     assert.notEqual(row.password_hash, 'StrongPassword!1');
     assert.equal(await verifyPassword('StrongPassword!1', row.password_hash), true);
     assert.equal(await verifyPassword('WrongPassword!1', row.password_hash), false);

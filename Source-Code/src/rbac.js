@@ -123,20 +123,13 @@ function getRbacMatrix() {
   };
 }
 
+const { redactSensitiveText } = require('./privacy');
+
 function createAuditLogger(db) {
   const insertAuditStmt = db.prepare(`
     INSERT INTO security_audit_logs (
       actor_user_id, actor_role, action, resource_type, resource_id, outcome, details
     ) VALUES (?, ?, ?, ?, ?, ?, ?)
-  `);
-
-  const listAuditStmt = db.prepare(`
-    SELECT l.id, l.actor_user_id, l.actor_role, l.action, l.resource_type, l.resource_id,
-           l.outcome, l.details, l.created_at, u.full_name AS actor_name
-    FROM security_audit_logs l
-    LEFT JOIN users u ON u.id = l.actor_user_id
-    ORDER BY l.id DESC
-    LIMIT ?
   `);
 
   function record({
@@ -152,31 +145,63 @@ function createAuditLogger(db) {
       insertAuditStmt.run(
         actorUserId === null || actorUserId === undefined ? null : Number(actorUserId),
         String(actorRole || 'anonymous'),
-        String(action || 'unknown'),
-        String(resourceType || ''),
-        String(resourceId ?? ''),
-        String(outcome || 'ALLOWED'),
-        String(details || '').slice(0, 500)
+        redactSensitiveText(action || 'unknown').slice(0, 120),
+        redactSensitiveText(resourceType || '').slice(0, 60),
+        redactSensitiveText(resourceId ?? '').slice(0, 80),
+        String(outcome || 'ALLOWED').slice(0, 20),
+        redactSensitiveText(details || '').slice(0, 500)
       );
     } catch {
       // Never break request handling if audit logging encounters a transient error.
     }
   }
 
-  function listRecent(limit = 50) {
-    const safeLimit = Math.max(1, Math.min(200, Number(limit) || 50));
-    return listAuditStmt.all(safeLimit).map((row) => ({
-      id: row.id,
-      actorUserId: row.actor_user_id ?? null,
-      actorName: row.actor_name || 'System',
-      actorRole: row.actor_role,
-      action: row.action,
-      resourceType: row.resource_type,
-      resourceId: row.resource_id,
-      outcome: row.outcome,
-      details: row.details,
-      createdAt: row.created_at,
-    }));
+  function listRecent(limitOrOptions = 50) {
+    const opts =
+      typeof limitOrOptions === 'number'
+        ? { limit: limitOrOptions }
+        : limitOrOptions || {};
+    const safeLimit = Math.max(1, Math.min(200, Number(opts.limit) || 50));
+    const conditions = [];
+    const params = [];
+
+    if (opts.outcome && opts.outcome.toLowerCase() !== 'all') {
+      conditions.push('UPPER(l.outcome) = UPPER(?)');
+      params.push(String(opts.outcome).trim());
+    }
+
+    if (opts.action && opts.action.toLowerCase() !== 'all') {
+      const cleanAction = String(opts.action).trim().slice(0, 60);
+      conditions.push('LOWER(l.action) LIKE LOWER(?)');
+      params.push(`${cleanAction}%`);
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const sql = `
+      SELECT l.id, l.actor_user_id, l.actor_role, l.action, l.resource_type, l.resource_id,
+             l.outcome, l.details, l.created_at, u.full_name AS actor_name
+      FROM security_audit_logs l
+      LEFT JOIN users u ON u.id = l.actor_user_id
+      ${whereClause}
+      ORDER BY l.id DESC
+      LIMIT ?
+    `;
+
+    return db
+      .prepare(sql)
+      .all(...params, safeLimit)
+      .map((row) => ({
+        id: row.id,
+        actorUserId: row.actor_user_id ?? null,
+        actorName: row.actor_name || 'System',
+        actorRole: row.actor_role,
+        action: row.action,
+        resourceType: row.resource_type,
+        resourceId: row.resource_id,
+        outcome: row.outcome,
+        details: row.details,
+        createdAt: row.created_at,
+      }));
   }
 
   return { record, listRecent };

@@ -17,6 +17,29 @@ function loadConfig(overrides = {}) {
   const rateLimitWindowMs = Number(
     overrides.rateLimitWindowMs ?? process.env.RATE_LIMIT_WINDOW_MS ?? 15 * 60 * 1000
   );
+  const apiRateLimitMax = Number(
+    overrides.apiRateLimitMax ?? process.env.API_RATE_LIMIT_MAX ?? 120
+  );
+  const apiRateLimitWindowMs = Number(
+    overrides.apiRateLimitWindowMs ?? process.env.API_RATE_LIMIT_WINDOW_MS ?? 60 * 1000
+  );
+  const allowedOriginsRaw = overrides.allowedOrigins ?? process.env.ALLOWED_ORIGINS ?? '';
+  const allowedOrigins = Array.isArray(allowedOriginsRaw)
+    ? allowedOriginsRaw.map((o) => String(o).trim()).filter(Boolean)
+    : String(allowedOriginsRaw)
+        .split(',')
+        .map((o) => o.trim())
+        .filter(Boolean);
+  const maxFailedLogins = Number(overrides.maxFailedLogins ?? process.env.MAX_FAILED_LOGINS ?? 5);
+  const lockoutDurationMs = Number(
+    overrides.lockoutDurationMs ?? process.env.LOCKOUT_DURATION_MS ?? 15 * 60 * 1000
+  );
+  const resetTokenTtlSec = Number(
+    overrides.resetTokenTtlSec ?? process.env.RESET_TOKEN_TTL_SEC ?? 15 * 60
+  );
+  const exposeResetToken = Boolean(
+    overrides.exposeResetToken ?? process.env.DEV_EXPOSE_RESET_TOKEN === 'true'
+  );
   const envJwtSecret = overrides.jwtSecret ?? process.env.JWT_SECRET;
   const jwtSecret =
     envJwtSecret && envJwtSecret.length >= 32
@@ -48,6 +71,13 @@ function loadConfig(overrides = {}) {
     maxBodyBytes,
     rateLimitMax,
     rateLimitWindowMs,
+    apiRateLimitMax,
+    apiRateLimitWindowMs,
+    allowedOrigins,
+    maxFailedLogins,
+    lockoutDurationMs,
+    resetTokenTtlSec,
+    exposeResetToken,
     jwtSecret,
     jwtSecretIsEphemeral,
     jwtExpiresInSec,
