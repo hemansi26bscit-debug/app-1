@@ -561,7 +561,7 @@ function validateDirectMessageInput(payload) {
   return { valid: true, errors: {}, data: { body: rawBody } };
 }
 
-const USER_ROLES = ['user', 'admin'];
+const USER_ROLES = ['user', 'poster', 'admin'];
 const REPORT_TARGET_TYPES = ['job', 'user'];
 const REPORT_STATUSES = ['Open', 'Reviewed', 'Resolved', 'Dismissed'];
 

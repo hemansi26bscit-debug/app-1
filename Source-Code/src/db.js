@@ -150,6 +150,21 @@ function openDatabase(dbPath) {
     );
 
     CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status, id DESC);
+
+    CREATE TABLE IF NOT EXISTS security_audit_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      actor_user_id INTEGER,
+      actor_role TEXT NOT NULL DEFAULT 'anonymous',
+      action TEXT NOT NULL,
+      resource_type TEXT NOT NULL DEFAULT '',
+      resource_id TEXT NOT NULL DEFAULT '',
+      outcome TEXT NOT NULL DEFAULT 'ALLOWED',
+      details TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_security_audit_logs_created ON security_audit_logs(id DESC);
   `);
 
   // Safe migration for databases created before review_note/status_updated_at existed.

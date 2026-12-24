@@ -107,8 +107,11 @@ Header: `Authorization: Bearer <jwt>`.
 - `GET / POST /api/conversations/:id/messages`: reads messages (marking incoming as read) or sends a validated private message (`1–1000` chars). Strictly participant-only (`403` otherwise); sends a privacy-safe `DIRECT_MESSAGE` notification without leaking message text.
 - `DELETE /api/direct-messages/:id`: sender-only delete (`403` otherwise).
 
+- `GET /api/auth/permissions`: returns the caller's server-computed `role` and effective `permissions`.
+- `GET /api/admin/rbac`: admin-only (`admin:rbac:read`) returning the live RBAC role-permission matrix (`user`, `poster`, `admin`) and recent `security_audit_logs` (recording denied `403` access attempts and privileged admin actions).
 - `POST /api/reports`: authenticated users report a `job` or `user` (`reason`: 10–500 chars) for admin review.
-- `GET /api/admin/overview`, `GET /api/admin/users`, `PATCH /api/admin/users/:id`, `GET /api/admin/jobs`, `PATCH / DELETE /api/admin/jobs/:id`, `GET /api/admin/reports`, `PATCH /api/admin/reports/:id`: strictly **admin-only** (`role === 'admin'`, re-verified from SQLite on every request; `403` for non-admins). Supports optional `ADMIN_EMAIL` / `ADMIN_PASSWORD` env vars to provision an initial admin account.
+- `GET /api/admin/overview`, `GET /api/admin/users`, `PATCH /api/admin/users/:id`, `GET /api/admin/jobs`, `PATCH / DELETE /api/admin/jobs/:id`, `GET /api/admin/reports`, `PATCH /api/admin/reports/:id`: strictly **admin-only** (`admin:*` permissions re-verified from SQLite on every request; `403` for non-admins). Supports optional `ADMIN_EMAIL` / `ADMIN_PASSWORD` env vars to provision an initial admin account.
+- **Role separation**: `user` (job seeker + contextual poster on own jobs), `poster` (can post/manage own jobs & applicants; blocked from submitting job applications with `403 PERMISSION_DENIED` and blocked from `/api/admin/*`), and `admin` (full platform moderation + RBAC audit access).
 
 ## Security Controls
 

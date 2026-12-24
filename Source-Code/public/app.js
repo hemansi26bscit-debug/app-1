@@ -55,6 +55,9 @@ const adminUsersList = document.getElementById('admin-users-list');
 const adminJobsList = document.getElementById('admin-jobs-list');
 const adminReportStatusFilter = document.getElementById('admin-report-status-filter');
 const adminReportsList = document.getElementById('admin-reports-list');
+const adminRoleBreakdown = document.getElementById('admin-role-breakdown');
+const adminRbacMatrix = document.getElementById('admin-rbac-matrix');
+const adminAuditLogs = document.getElementById('admin-audit-logs');
 const reportJobBtn = document.getElementById('report-job-btn');
 const profileView = document.getElementById('profile-view');
 const messagesView = document.getElementById('messages-view');
@@ -741,6 +744,9 @@ function populateJobDetail(job) {
   } else if (job.hasApplied) {
     applyStatusBox.textContent = 'You have already applied for this job. Track its status in Applications.';
     applyStatusBox.hidden = false;
+  } else if (currentUser && currentUser.role === 'poster') {
+    applyOwnerNote.textContent = 'Poster accounts can publish and manage jobs but cannot submit applications.';
+    applyOwnerNote.hidden = false;
   } else if (currentJobStatus !== 'Open' || !job.isActive) {
     applyOwnerNote.textContent = `This job is ${currentJobStatus} and no longer accepting applications.`;
     applyOwnerNote.hidden = false;
@@ -1375,11 +1381,12 @@ async function loadAdminDashboard() {
   const statusFilter = adminReportStatusFilter.value || 'All';
   const reportSuffix = statusFilter !== 'All' ? `?status=${encodeURIComponent(statusFilter)}` : '';
   try {
-    const [ovRes, usersRes, jobsRes, reportsRes] = await Promise.all([
+    const [ovRes, usersRes, jobsRes, reportsRes, rbacRes] = await Promise.all([
       apiFetch('/api/admin/overview'),
       apiFetch('/api/admin/users'),
       apiFetch('/api/admin/jobs'),
       apiFetch(`/api/admin/reports${reportSuffix}`),
+      apiFetch('/api/admin/rbac'),
     ]);
 
     if (ovRes.response.status === 403) {
@@ -1394,6 +1401,8 @@ async function loadAdminDashboard() {
       adminStatSuspended.textContent = String(ovRes.data.users.suspended);
       adminStatJobs.textContent = String(ovRes.data.jobs.total);
       adminStatReports.textContent = String(ovRes.data.reports.open);
+      adminRoleBreakdown.textContent =
+        `Users: ${ovRes.data.users.standard ?? 0} · Posters: ${ovRes.data.users.posters ?? 0} · Admins: ${ovRes.data.users.admins ?? 0}`;
     }
 
     // Users list
@@ -1419,7 +1428,7 @@ async function loadAdminDashboard() {
       if (currentUser && u.id !== currentUser.id) {
         const roleSelect = document.createElement('select');
         roleSelect.className = 'job-status-select';
-        for (const r of ['user', 'admin']) {
+        for (const r of ['user', 'poster', 'admin']) {
           const opt = document.createElement('option');
           opt.value = r;
           opt.textContent = r;
@@ -1598,6 +1607,53 @@ async function loadAdminDashboard() {
         controls.append(noteInput, sel, saveBtn);
         card.append(top, body, controls);
         adminReportsList.appendChild(card);
+      }
+    }
+
+    // RBAC matrix & security audit logs
+    adminRbacMatrix.textContent = '';
+    adminAuditLogs.textContent = '';
+    if (rbacRes.response.ok && rbacRes.data.matrix) {
+      for (const roleName of rbacRes.data.matrix.roles || []) {
+        const card = document.createElement('article');
+        card.className = 'message-card';
+        const title = document.createElement('p');
+        title.className = 'message-author';
+        title.style.margin = '0 0 6px';
+        const perms = rbacRes.data.matrix.permissions[roleName] || [];
+        title.textContent = `Role: ${roleName} (${perms.length} permissions)`;
+        const chips = document.createElement('div');
+        chips.className = 'skill-chips';
+        for (const perm of perms) {
+          const chip = document.createElement('span');
+          chip.className = 'skill-chip';
+          chip.textContent = perm;
+          chips.appendChild(chip);
+        }
+        card.append(title, chips);
+        adminRbacMatrix.appendChild(card);
+      }
+
+      const logs = rbacRes.data.auditLogs || [];
+      if (logs.length === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'empty-state';
+        empty.textContent = 'No security audit events recorded yet.';
+        adminAuditLogs.appendChild(empty);
+      } else {
+        for (const entry of logs.slice(0, 15)) {
+          const card = document.createElement('article');
+          card.className = 'message-card';
+          const line = document.createElement('p');
+          line.className = 'message-body';
+          line.textContent = `[${entry.outcome}] ${entry.actorName} (${entry.actorRole}) → ${entry.action}${entry.details ? ` — ${entry.details}` : ''}`;
+          const time = document.createElement('p');
+          time.className = 'message-time';
+          time.style.margin = '4px 0 0';
+          time.textContent = new Date(entry.createdAt).toLocaleString();
+          card.append(line, time);
+          adminAuditLogs.appendChild(card);
+        }
       }
     }
   } catch {

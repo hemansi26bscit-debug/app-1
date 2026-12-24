@@ -157,6 +157,8 @@ function createAdminService(db) {
       .prepare(`
         SELECT COUNT(*) AS total,
                SUM(CASE WHEN role = 'admin' THEN 1 ELSE 0 END) AS admins,
+               SUM(CASE WHEN role = 'poster' THEN 1 ELSE 0 END) AS posters,
+               SUM(CASE WHEN role = 'user' THEN 1 ELSE 0 END) AS standard_users,
                SUM(CASE WHEN is_suspended = 1 THEN 1 ELSE 0 END) AS suspended
         FROM users
       `)
@@ -186,6 +188,8 @@ function createAdminService(db) {
     return {
       users: {
         total: Number(userStats.total || 0),
+        standard: Number(userStats.standard_users || 0),
+        posters: Number(userStats.posters || 0),
         admins: Number(userStats.admins || 0),
         suspended: Number(userStats.suspended || 0),
       },

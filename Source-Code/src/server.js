@@ -12,6 +12,12 @@ const { createNotificationService } = require('./notificationService');
 const { createMessagingService } = require('./messagingService');
 const { createAdminService } = require('./adminService');
 const { createJobService } = require('./jobService');
+const {
+  hasPermission,
+  getEffectivePermissions,
+  getRbacMatrix,
+  createAuditLogger,
+} = require('./rbac');
 const { applySecurityHeaders, createRateLimiter, readJsonBody } = require('./security');
 const { extractBearerToken, verifyJwt } = require('./jwt');
 
@@ -93,6 +99,7 @@ function createApp(overrides = {}) {
   const messagingService = createMessagingService(db, notificationService);
   const adminService = createAdminService(db);
   const jobService = createJobService(db, notificationService);
+  const auditLogger = createAuditLogger(db);
 
   const adminSeedReady = config.adminSeed
     ? adminService.seedAdminAccount(config.adminSeed)
@@ -138,6 +145,13 @@ function createApp(overrides = {}) {
     }
 
     if (user.isSuspended) {
+      auditLogger.record({
+        actorUserId: user.id,
+        actorRole: user.role,
+        action: `${req.method} ${req.url || ''}`,
+        outcome: 'DENIED',
+        details: 'Account suspended',
+      });
       sendJson(res, 403, {
         error: 'Your account has been suspended. Contact an administrator.',
         code: 'ACCOUNT_SUSPENDED',
@@ -151,17 +165,44 @@ function createApp(overrides = {}) {
     };
   }
 
-  function requireAdmin(req, res) {
+  function requirePermission(req, res, permission, resourceType = '', resourceId = '') {
     const auth = authenticateRequest(req, res);
     if (!auth) return null;
-    if (auth.user.role !== 'admin') {
+    if (!hasPermission(auth.user, permission)) {
+      auditLogger.record({
+        actorUserId: auth.user.id,
+        actorRole: auth.user.role,
+        action: permission,
+        resourceType,
+        resourceId,
+        outcome: 'DENIED',
+        details: `Role "${auth.user.role}" lacks permission "${permission}"`,
+      });
       sendJson(res, 403, {
-        error: 'Administrator permission required.',
-        code: 'ADMIN_REQUIRED',
+        error:
+          permission.startsWith('admin:')
+            ? 'Administrator permission required.'
+            : `Your role (${auth.user.role}) does not have permission to perform this action.`,
+        code: permission.startsWith('admin:') ? 'ADMIN_REQUIRED' : 'PERMISSION_DENIED',
+        requiredPermission: permission,
       });
       return null;
     }
     return auth;
+  }
+
+  function recordIfDenied(auth, action, resourceType, resourceId, result) {
+    if (result && result.status === 403) {
+      auditLogger.record({
+        actorUserId: auth?.user?.id ?? null,
+        actorRole: auth?.user?.role ?? 'anonymous',
+        action,
+        resourceType,
+        resourceId,
+        outcome: 'DENIED',
+        details: result.error || 'Forbidden',
+      });
+    }
   }
 
   const server = http.createServer(async (req, res) => {
@@ -290,7 +331,25 @@ function createApp(overrides = {}) {
 
       sendJson(res, 200, {
         user: auth.user,
+        permissions: getEffectivePermissions(auth.user.role),
         tokenExpiresAt: auth.tokenExpiresAt,
+      });
+      return;
+    }
+
+    if (url.pathname === '/api/auth/permissions') {
+      if (req.method !== 'GET') {
+        res.setHeader('Allow', 'GET');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      sendJson(res, 200, {
+        role: auth.user.role,
+        permissions: getEffectivePermissions(auth.user.role),
       });
       return;
     }
@@ -363,6 +422,7 @@ function createApp(overrides = {}) {
       }
 
       const result = profileService.updateProfile(auth.user.id, targetId, body);
+      recordIfDenied(auth, 'profile:update', 'user', targetId, result);
       sendJson(
         res,
         result.status,
@@ -422,6 +482,7 @@ function createApp(overrides = {}) {
       const messageId = messageItemMatch[1];
       if (req.method === 'DELETE') {
         const result = profileService.deleteMessage(auth.user.id, messageId);
+        recordIfDenied(auth, 'message:delete', 'message', messageId, result);
         sendJson(
           res,
           result.status,
@@ -440,6 +501,7 @@ function createApp(overrides = {}) {
       }
 
       const result = profileService.updateMessage(auth.user.id, messageId, body);
+      recordIfDenied(auth, 'message:update', 'message', messageId, result);
       sendJson(
         res,
         result.status,
@@ -475,7 +537,7 @@ function createApp(overrides = {}) {
         return;
       }
 
-      const auth = authenticateRequest(req, res);
+      const auth = requirePermission(req, res, req.method === 'GET' ? 'job:read' : 'job:create', 'jobs');
       if (!auth) return;
 
       if (req.method === 'GET') {
@@ -518,7 +580,7 @@ function createApp(overrides = {}) {
         return;
       }
 
-      const auth = authenticateRequest(req, res);
+      const auth = requirePermission(req, res, 'poster:jobs:read', 'jobs');
       if (!auth) return;
 
       const result = jobService.listMyJobs(auth.user.id);
@@ -534,7 +596,7 @@ function createApp(overrides = {}) {
         return;
       }
 
-      const auth = authenticateRequest(req, res);
+      const auth = requirePermission(req, res, 'job:manage_own', 'job', jobStatusMatch[1]);
       if (!auth) return;
 
       let body;
@@ -547,6 +609,7 @@ function createApp(overrides = {}) {
       }
 
       const result = jobService.updateJobStatus(auth.user.id, jobStatusMatch[1], body);
+      recordIfDenied(auth, 'job:status_update', 'job', jobStatusMatch[1], result);
       sendJson(
         res,
         result.status,
@@ -565,11 +628,13 @@ function createApp(overrides = {}) {
         return;
       }
 
-      const auth = authenticateRequest(req, res);
+      const neededPerm = req.method === 'GET' ? 'job:read' : 'job:manage_own';
+      const auth = requirePermission(req, res, neededPerm, 'job', jobItemMatch[1]);
       if (!auth) return;
 
       if (req.method === 'DELETE') {
         const result = jobService.deleteJob(auth.user.id, jobItemMatch[1]);
+        recordIfDenied(auth, 'job:delete', 'job', jobItemMatch[1], result);
         sendJson(
           res,
           result.status,
@@ -589,6 +654,7 @@ function createApp(overrides = {}) {
         }
 
         const result = jobService.updateJob(auth.user.id, jobItemMatch[1], body);
+        recordIfDenied(auth, 'job:update', 'job', jobItemMatch[1], result);
         sendJson(
           res,
           result.status,
@@ -616,7 +682,7 @@ function createApp(overrides = {}) {
         return;
       }
 
-      const auth = authenticateRequest(req, res);
+      const auth = requirePermission(req, res, 'application:create', 'job', jobApplyMatch[1]);
       if (!auth) return;
 
       let body = {};
@@ -653,10 +719,11 @@ function createApp(overrides = {}) {
         return;
       }
 
-      const auth = authenticateRequest(req, res);
+      const auth = requirePermission(req, res, 'poster:applications:read', 'job', jobApplicantsMatch[1]);
       if (!auth) return;
 
       const result = jobService.listJobApplicants(auth.user.id, jobApplicantsMatch[1]);
+      recordIfDenied(auth, 'poster:applications:read', 'job', jobApplicantsMatch[1], result);
       sendJson(
         res,
         result.status,
@@ -672,7 +739,7 @@ function createApp(overrides = {}) {
         return;
       }
 
-      const auth = authenticateRequest(req, res);
+      const auth = requirePermission(req, res, 'poster:applications:read', 'applications');
       if (!auth) return;
 
       const status = url.searchParams.get('status') || '';
@@ -689,7 +756,7 @@ function createApp(overrides = {}) {
         return;
       }
 
-      const auth = authenticateRequest(req, res);
+      const auth = requirePermission(req, res, 'application:read_own', 'applications');
       if (!auth) return;
 
       sendJson(res, 200, { applications: jobService.listUserApplications(auth.user.id) });
@@ -717,6 +784,7 @@ function createApp(overrides = {}) {
       }
 
       const result = jobService.updateApplicationStatus(auth.user.id, appStatusMatch[1], body);
+      recordIfDenied(auth, 'application:status_update', 'application', appStatusMatch[1], result);
       sendJson(
         res,
         result.status,
@@ -819,6 +887,7 @@ function createApp(overrides = {}) {
         auth.user.id,
         appConvMatch[1]
       );
+      recordIfDenied(auth, 'conversation:create', 'application', appConvMatch[1], result);
       sendJson(
         res,
         result.status,
@@ -855,6 +924,7 @@ function createApp(overrides = {}) {
       const convId = convMessagesMatch[1];
       if (req.method === 'GET') {
         const result = messagingService.getConversationMessages(auth.user.id, convId);
+        recordIfDenied(auth, 'conversation:read', 'conversation', convId, result);
         sendJson(
           res,
           result.status,
@@ -875,6 +945,7 @@ function createApp(overrides = {}) {
       }
 
       const result = messagingService.sendDirectMessage(auth.user, convId, body);
+      recordIfDenied(auth, 'conversation:send', 'conversation', convId, result);
       sendJson(
         res,
         result.status,
@@ -912,7 +983,7 @@ function createApp(overrides = {}) {
         return;
       }
 
-      const auth = authenticateRequest(req, res);
+      const auth = requirePermission(req, res, 'report:create', 'reports');
       if (!auth) return;
 
       let body;
@@ -935,13 +1006,27 @@ function createApp(overrides = {}) {
       return;
     }
 
+    if (url.pathname === '/api/admin/rbac') {
+      if (req.method !== 'GET') {
+        res.setHeader('Allow', 'GET');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+      if (!requirePermission(req, res, 'admin:rbac:read', 'rbac')) return;
+      sendJson(res, 200, {
+        matrix: getRbacMatrix(),
+        auditLogs: auditLogger.listRecent(50),
+      });
+      return;
+    }
+
     if (url.pathname === '/api/admin/overview') {
       if (req.method !== 'GET') {
         res.setHeader('Allow', 'GET');
         sendJson(res, 405, { error: 'Method not allowed.' });
         return;
       }
-      if (!requireAdmin(req, res)) return;
+      if (!requirePermission(req, res, 'admin:overview', 'admin')) return;
       sendJson(res, 200, adminService.getOverview());
       return;
     }
@@ -952,7 +1037,7 @@ function createApp(overrides = {}) {
         sendJson(res, 405, { error: 'Method not allowed.' });
         return;
       }
-      if (!requireAdmin(req, res)) return;
+      if (!requirePermission(req, res, 'admin:users:read', 'users')) return;
       sendJson(res, 200, { users: adminService.listUsers() });
       return;
     }
@@ -964,7 +1049,7 @@ function createApp(overrides = {}) {
         sendJson(res, 405, { error: 'Method not allowed.' });
         return;
       }
-      const auth = requireAdmin(req, res);
+      const auth = requirePermission(req, res, 'admin:users:write', 'user', adminUserMatch[1]);
       if (!auth) return;
 
       let body;
@@ -977,6 +1062,17 @@ function createApp(overrides = {}) {
       }
 
       const result = adminService.updateUser(auth.user.id, adminUserMatch[1], body);
+      if (result.ok) {
+        auditLogger.record({
+          actorUserId: auth.user.id,
+          actorRole: auth.user.role,
+          action: 'admin:users:write',
+          resourceType: 'user',
+          resourceId: adminUserMatch[1],
+          outcome: 'ALLOWED',
+          details: `Updated user role=${result.user.role}, isSuspended=${result.user.isSuspended}`,
+        });
+      }
       sendJson(
         res,
         result.status,
@@ -991,7 +1087,7 @@ function createApp(overrides = {}) {
         sendJson(res, 405, { error: 'Method not allowed.' });
         return;
       }
-      if (!requireAdmin(req, res)) return;
+      if (!requirePermission(req, res, 'admin:jobs:read', 'jobs')) return;
       sendJson(res, 200, { jobs: adminService.listJobs() });
       return;
     }
@@ -1003,10 +1099,23 @@ function createApp(overrides = {}) {
         sendJson(res, 405, { error: 'Method not allowed.' });
         return;
       }
-      if (!requireAdmin(req, res)) return;
+      const perm = req.method === 'DELETE' ? 'admin:jobs:delete' : 'admin:jobs:moderate';
+      const auth = requirePermission(req, res, perm, 'job', adminJobMatch[1]);
+      if (!auth) return;
 
       if (req.method === 'DELETE') {
         const result = adminService.deleteJob(adminJobMatch[1]);
+        if (result.ok) {
+          auditLogger.record({
+            actorUserId: auth.user.id,
+            actorRole: auth.user.role,
+            action: 'admin:jobs:delete',
+            resourceType: 'job',
+            resourceId: adminJobMatch[1],
+            outcome: 'ALLOWED',
+            details: 'Deleted job via admin dashboard',
+          });
+        }
         sendJson(
           res,
           result.status,
@@ -1025,6 +1134,17 @@ function createApp(overrides = {}) {
       }
 
       const result = adminService.moderateJob(adminJobMatch[1], body);
+      if (result.ok) {
+        auditLogger.record({
+          actorUserId: auth.user.id,
+          actorRole: auth.user.role,
+          action: 'admin:jobs:moderate',
+          resourceType: 'job',
+          resourceId: adminJobMatch[1],
+          outcome: 'ALLOWED',
+          details: `Moderated job status=${result.job.status}, isActive=${result.job.isActive}`,
+        });
+      }
       sendJson(
         res,
         result.status,
@@ -1039,7 +1159,7 @@ function createApp(overrides = {}) {
         sendJson(res, 405, { error: 'Method not allowed.' });
         return;
       }
-      if (!requireAdmin(req, res)) return;
+      if (!requirePermission(req, res, 'admin:reports:read', 'reports')) return;
       const status = url.searchParams.get('status') || '';
       sendJson(res, 200, { reports: adminService.listReports({ status }) });
       return;
@@ -1052,7 +1172,7 @@ function createApp(overrides = {}) {
         sendJson(res, 405, { error: 'Method not allowed.' });
         return;
       }
-      const auth = requireAdmin(req, res);
+      const auth = requirePermission(req, res, 'admin:reports:write', 'report', adminReportMatch[1]);
       if (!auth) return;
 
       let body;
@@ -1065,6 +1185,17 @@ function createApp(overrides = {}) {
       }
 
       const result = adminService.updateReport(auth.user.id, adminReportMatch[1], body);
+      if (result.ok) {
+        auditLogger.record({
+          actorUserId: auth.user.id,
+          actorRole: auth.user.role,
+          action: 'admin:reports:write',
+          resourceType: 'report',
+          resourceId: adminReportMatch[1],
+          outcome: 'ALLOWED',
+          details: `Updated report status=${result.report.status}`,
+        });
+      }
       sendJson(
         res,
         result.status,
