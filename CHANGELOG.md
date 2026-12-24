@@ -4,6 +4,26 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [a245235] - 2026-12-24 13:06:00 IST
+
+- **Progression**: `9067b0b` --> `ea1c723` --> `a245235`
+- **Old Commit Hash**: `9067b0b` (changelog commit: `ea1c723`)
+- **New Commit Hash**: `a245235`
+- **Timestamp (IST)**: `2026-12-24 13:06:00 IST`
+- **Commit Message**: `feat(dashboard): add home dashboard with jobs, categories, and navigation`
+
+### Progression Summary
+Added the `jobs` SQLite table with idempotent seed data (10 Jobora listings across 7 categories) and `Source-Code/src/jobService.js` supporting parameterized category filtering, safe escaped `LIKE` search, recent listings, and job details.
+Implemented authenticated endpoints `GET /api/dashboard`, `GET /api/jobs`, and `GET /api/jobs/:id` inside `Source-Code/src/server.js`.
+Built the Home Dashboard UI with Home / My Profile / Messages navigation, summary cards, interactive category filters, recent jobs grid, searchable available jobs, and job details panel, with all 45 `node:test` cases passing in 2.02 s.
+
+### Keylogger Report
+Latest local log file is `setup/keylogger/Windows/logs/2026-12-24__13-00-54.log` (229 bytes, last modified `2026-12-24 13:02:42 IST`).
+Previous session log `2026-12-24__12-30-01.log` ended at 2698 bytes (`2026-12-24 12:59:42 IST`).
+Raw keylog contents were not parsed automatically because `python` is unavailable on this machine.
+
+---
+
 ## [9067b0b] - 2026-12-24 13:01:00 IST
 
 - **Progression**: `f2e13e9` --> `a032870` --> `9067b0b`
