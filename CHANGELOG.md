@@ -4,6 +4,26 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [2a65b3c] - 2026-12-24 13:16:00 IST
+
+- **Progression**: `81eba93` --> `0d7962f` --> `2a65b3c`
+- **Old Commit Hash**: `81eba93` (changelog commit: `0d7962f`)
+- **New Commit Hash**: `2a65b3c`
+- **Timestamp (IST)**: `2026-12-24 13:16:00 IST`
+- **Commit Message**: `feat(jobs): add Find Jobs view with search, category, and location filters`
+
+### Progression Summary
+Added `listLocations()` and safe case-insensitive parameterized location filtering (`?location=...`) alongside search and category filters in `Source-Code/src/jobService.js` and `Source-Code/src/server.js`.
+Updated the Jobora navigation to 5 tabs (**Home**, **Find Jobs**, **Post a Job**, **My Profile**, **Messages**) and added dynamic category and location filter dropdowns synced with the category chips and search bar.
+Added `Source-Code/tests/findJobs.test.js` covering location counts, combined filters, SQL injection safety, and dynamic location discovery; verified all 59 `node:test` cases pass in 3.03 s.
+
+### Keylogger Report
+Latest local log file is `setup/keylogger/Windows/logs/2026-12-24__13-00-54.log` (1209 bytes, last modified `2026-12-24 13:12:29 IST`).
+It grew by 107 bytes since the previous commit checkpoint (`81eba93`, 1102 bytes).
+Raw keylog contents were not parsed automatically because `python` is unavailable on this machine.
+
+---
+
 ## [81eba93] - 2026-12-24 13:12:00 IST
 
 - **Progression**: `a245235` --> `bc69295` --> `81eba93`
