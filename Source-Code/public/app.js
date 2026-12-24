@@ -28,6 +28,7 @@ const goToLoginBtn = document.getElementById('go-to-login-btn');
 
 const workspacePanel = document.getElementById('workspace-panel');
 const tabHome = document.getElementById('tab-home');
+const tabFindJobs = document.getElementById('tab-find-jobs');
 const tabPostJob = document.getElementById('tab-post-job');
 const tabProfile = document.getElementById('tab-profile');
 const tabMessages = document.getElementById('tab-messages');
@@ -35,6 +36,7 @@ const homeView = document.getElementById('home-view');
 const postJobView = document.getElementById('post-job-view');
 const profileView = document.getElementById('profile-view');
 const messagesView = document.getElementById('messages-view');
+const findJobsSection = document.getElementById('find-jobs-section');
 
 // Dashboard elements
 const statTotalJobs = document.getElementById('stat-total-jobs');
@@ -47,6 +49,8 @@ const availableJobsList = document.getElementById('available-jobs-list');
 const jobsResultCount = document.getElementById('jobs-result-count');
 const jobSearchForm = document.getElementById('job-search-form');
 const jobSearchInput = document.getElementById('job-search-input');
+const jobCategoryFilter = document.getElementById('job-category-filter');
+const jobLocationFilter = document.getElementById('job-location-filter');
 const jobDetailPanel = document.getElementById('job-detail-panel');
 const detailJobTitle = document.getElementById('detail-job-title');
 const detailJobCompany = document.getElementById('detail-job-company');
@@ -119,6 +123,7 @@ let currentTokenExpiry = '';
 let currentUser = null;
 let editingMessageId = null;
 let selectedCategory = 'All';
+let selectedLocation = 'All';
 let currentQuery = '';
 let activeDetailJobId = null;
 
@@ -224,8 +229,12 @@ function switchAuthMode(mode) {
 
 function switchWorkspaceTab(tab) {
   setBanner('');
+  const isFindJobs = tab === 'findJobs';
+  const effectiveTab = isFindJobs ? 'home' : tab;
+
   const map = {
     home: [tabHome, homeView, 'Explore available jobs, recent postings, and categories.'],
+    findJobs: [tabFindJobs, homeView, 'Search and filter jobs by category and location.'],
     postJob: [tabPostJob, postJobView, 'Publish a new job listing with validated details and contact info.'],
     profile: [tabProfile, profileView, 'View and update your personal Jobora profile.'],
     messages: [tabMessages, messagesView, 'Post updates — you can only edit or delete your own messages.'],
@@ -235,19 +244,31 @@ function switchWorkspaceTab(tab) {
     const active = key === tab;
     tabBtn.classList.toggle('active', active);
     tabBtn.setAttribute('aria-selected', String(active));
-    viewEl.hidden = !active;
+    if (key !== 'findJobs') {
+      viewEl.hidden = key !== effectiveTab;
+    }
   }
+  homeView.hidden = effectiveTab !== 'home';
 
   const name = currentUser?.name || 'User';
   pageTitle.textContent =
     tab === 'home'
       ? `Home Dashboard — ${name}`
-      : tab === 'postJob'
-        ? 'Post a Job'
-        : `Welcome, ${name}`;
+      : tab === 'findJobs'
+        ? 'Find Jobs'
+        : tab === 'postJob'
+          ? 'Post a Job'
+          : `Welcome, ${name}`;
   pageSubtitle.textContent = map[tab][2];
 
-  if (tab === 'home') loadDashboard();
+  if (tab === 'home' || tab === 'findJobs') {
+    loadDashboard().then(() => {
+      if (isFindJobs) {
+        findJobsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        jobSearchInput.focus();
+      }
+    });
+  }
   if (tab === 'postJob' && currentUser) {
     const contactEmailEl = document.getElementById('job-contact-email');
     if (!contactEmailEl.value && currentUser.email) {
@@ -426,6 +447,34 @@ function createJobCard(job, compact = false) {
   return card;
 }
 
+function renderFilterOptions(categories, locations) {
+  jobCategoryFilter.textContent = '';
+  const allCatOpt = document.createElement('option');
+  allCatOpt.value = 'All';
+  allCatOpt.textContent = 'All categories';
+  jobCategoryFilter.appendChild(allCatOpt);
+  for (const cat of categories) {
+    const opt = document.createElement('option');
+    opt.value = cat.name;
+    opt.textContent = `${cat.name} (${cat.count})`;
+    jobCategoryFilter.appendChild(opt);
+  }
+  jobCategoryFilter.value = selectedCategory;
+
+  jobLocationFilter.textContent = '';
+  const allLocOpt = document.createElement('option');
+  allLocOpt.value = 'All';
+  allLocOpt.textContent = 'All locations';
+  jobLocationFilter.appendChild(allLocOpt);
+  for (const loc of locations) {
+    const opt = document.createElement('option');
+    opt.value = loc.name;
+    opt.textContent = `${loc.name} (${loc.count})`;
+    jobLocationFilter.appendChild(opt);
+  }
+  jobLocationFilter.value = selectedLocation;
+}
+
 function renderCategories(categories, totalJobs) {
   categoriesBar.textContent = '';
 
@@ -451,7 +500,8 @@ function renderCategories(categories, totalJobs) {
     categoriesBar.appendChild(chip);
   }
 
-  resetFiltersBtn.hidden = selectedCategory === 'All' && !currentQuery;
+  resetFiltersBtn.hidden =
+    selectedCategory === 'All' && selectedLocation === 'All' && !currentQuery;
 }
 
 function renderJobList(container, jobs, compact, emptyMessage) {
@@ -529,6 +579,9 @@ async function loadDashboard() {
   if (selectedCategory && selectedCategory !== 'All') {
     params.set('category', selectedCategory);
   }
+  if (selectedLocation && selectedLocation !== 'All') {
+    params.set('location', selectedLocation);
+  }
   if (currentQuery) {
     params.set('q', currentQuery);
   }
@@ -549,14 +602,15 @@ async function loadDashboard() {
     statCategories.textContent = String(data.summary.categoriesCount);
 
     renderCategories(data.categories || [], data.summary.totalJobs);
+    renderFilterOptions(data.categories || [], data.locations || []);
     renderJobList(recentJobsList, data.recentJobs, true, 'No recent jobs available.');
     renderJobList(
       availableJobsList,
       data.availableJobs,
       false,
-      'No jobs matched your selected category or search query.'
+      'No jobs matched your selected category, location, or search query.'
     );
-    jobsResultCount.textContent = `${data.summary.matchingJobsCount} shown`;
+    jobsResultCount.textContent = `${data.summary.matchingJobsCount} of ${data.summary.totalJobs} shown`;
   } catch {
     setBanner('Network error while loading dashboard.');
   }
@@ -740,6 +794,7 @@ async function removeMessage(messageId) {
 tabLogin.addEventListener('click', () => switchAuthMode('login'));
 tabRegister.addEventListener('click', () => switchAuthMode('register'));
 tabHome.addEventListener('click', () => switchWorkspaceTab('home'));
+tabFindJobs.addEventListener('click', () => switchWorkspaceTab('findJobs'));
 tabPostJob.addEventListener('click', () => switchWorkspaceTab('postJob'));
 tabProfile.addEventListener('click', () => switchWorkspaceTab('profile'));
 tabMessages.addEventListener('click', () => switchWorkspaceTab('messages'));
@@ -826,6 +881,7 @@ postJobForm.addEventListener('submit', async (event) => {
 
     postJobForm.reset();
     selectedCategory = 'All';
+    selectedLocation = 'All';
     currentQuery = '';
     jobSearchInput.value = '';
     switchWorkspaceTab('home');
@@ -842,13 +898,28 @@ postJobForm.addEventListener('submit', async (event) => {
 jobSearchForm.addEventListener('submit', (event) => {
   event.preventDefault();
   currentQuery = jobSearchInput.value.trim();
+  selectedCategory = jobCategoryFilter.value || 'All';
+  selectedLocation = jobLocationFilter.value || 'All';
+  loadDashboard();
+});
+
+jobCategoryFilter.addEventListener('change', () => {
+  selectedCategory = jobCategoryFilter.value || 'All';
+  loadDashboard();
+});
+
+jobLocationFilter.addEventListener('change', () => {
+  selectedLocation = jobLocationFilter.value || 'All';
   loadDashboard();
 });
 
 resetFiltersBtn.addEventListener('click', () => {
   selectedCategory = 'All';
+  selectedLocation = 'All';
   currentQuery = '';
   jobSearchInput.value = '';
+  jobCategoryFilter.value = 'All';
+  jobLocationFilter.value = 'All';
   loadDashboard();
 });
 
@@ -1061,6 +1132,7 @@ headerSignoutBtn.addEventListener('click', () => {
   currentUser = null;
   editingMessageId = null;
   selectedCategory = 'All';
+  selectedLocation = 'All';
   currentQuery = '';
   jobSearchInput.value = '';
   jobDetailPanel.hidden = true;

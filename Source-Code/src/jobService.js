@@ -46,6 +46,14 @@ function createJobService(db) {
     ORDER BY job_count DESC, category ASC
   `);
 
+  const listLocationsStmt = db.prepare(`
+    SELECT location AS name, COUNT(*) AS job_count
+    FROM jobs
+    WHERE is_active = 1
+    GROUP BY location
+    ORDER BY job_count DESC, location ASC
+  `);
+
   const listRecentJobsStmt = db.prepare(`
     SELECT *
     FROM jobs
@@ -88,8 +96,16 @@ function createJobService(db) {
     }));
   }
 
-  function listJobs({ category = '', query = '' } = {}, viewerUserId = null) {
+  function listLocations() {
+    return listLocationsStmt.all().map((row) => ({
+      name: row.name,
+      count: Number(row.job_count),
+    }));
+  }
+
+  function listJobs({ category = '', location = '', query = '' } = {}, viewerUserId = null) {
     const cleanCategory = typeof category === 'string' ? category.trim() : '';
+    const cleanLocation = typeof location === 'string' ? location.trim() : '';
     const cleanQuery = typeof query === 'string' ? query.trim().slice(0, 100) : '';
 
     const conditions = ['is_active = 1'];
@@ -98,6 +114,11 @@ function createJobService(db) {
     if (cleanCategory && cleanCategory.toLowerCase() !== 'all') {
       conditions.push('LOWER(category) = LOWER(?)');
       params.push(cleanCategory);
+    }
+
+    if (cleanLocation && cleanLocation.toLowerCase() !== 'all') {
+      conditions.push('LOWER(location) = LOWER(?)');
+      params.push(cleanLocation);
     }
 
     if (cleanQuery) {
@@ -210,20 +231,23 @@ function createJobService(db) {
     return { ok: true, status: 200 };
   }
 
-  function getDashboardData({ category = '', query = '' } = {}, viewerUserId = null) {
+  function getDashboardData({ category = '', location = '', query = '' } = {}, viewerUserId = null) {
     const categories = listCategories();
+    const locations = listLocations();
     const totalJobs = Number(countActiveJobsStmt.get().total);
     const recentJobs = listRecentJobs(4, viewerUserId);
-    const availableJobs = listJobs({ category, query }, viewerUserId);
+    const availableJobs = listJobs({ category, location, query }, viewerUserId);
 
     return {
       summary: {
         totalJobs,
         recentJobsCount: recentJobs.length,
         categoriesCount: categories.length,
+        locationsCount: locations.length,
         matchingJobsCount: availableJobs.length,
       },
       categories,
+      locations,
       recentJobs,
       availableJobs,
     };
@@ -231,6 +255,7 @@ function createJobService(db) {
 
   return {
     listCategories,
+    listLocations,
     listJobs,
     listRecentJobs,
     getJobById,

@@ -192,7 +192,7 @@
 
       <!-- Authenticated Workspace (Home Dashboard, Profile & Messages) -->
       <section id="workspace-panel" hidden>
-        <nav class="tabs tabs-4" role="tablist" aria-label="Main navigation">
+        <nav class="tabs tabs-5" role="tablist" aria-label="Main navigation">
           <button
             type="button"
             id="tab-home"
@@ -202,6 +202,16 @@
             aria-controls="home-view"
           >
             Home
+          </button>
+          <button
+            type="button"
+            id="tab-find-jobs"
+            class="tab-btn"
+            role="tab"
+            aria-selected="false"
+            aria-controls="home-view"
+          >
+            Find Jobs
           </button>
           <button
             type="button"
@@ -269,19 +279,25 @@
             <div id="recent-jobs-list" class="recent-jobs-grid"></div>
           </section>
 
-          <section class="dashboard-section" aria-labelledby="available-jobs-heading">
+          <section class="dashboard-section" id="find-jobs-section" aria-labelledby="available-jobs-heading">
             <div class="section-header">
-              <h2 id="available-jobs-heading">Available jobs</h2>
+              <h2 id="available-jobs-heading">Find jobs</h2>
               <span class="result-count" id="jobs-result-count"></span>
             </div>
-            <form id="job-search-form" class="search-bar" role="search">
+            <form id="job-search-form" class="filters-grid" role="search">
               <input
                 id="job-search-input"
                 type="search"
                 maxlength="100"
-                placeholder="Search title, company, location, or skill..."
+                placeholder="Search title, company, or skill..."
                 aria-label="Search available jobs"
               />
+              <select id="job-category-filter" aria-label="Filter jobs by category">
+                <option value="All">All categories</option>
+              </select>
+              <select id="job-location-filter" aria-label="Filter jobs by location">
+                <option value="All">All locations</option>
+              </select>
               <button type="submit" class="action-btn primary">Search</button>
             </form>
             <div id="available-jobs-list" class="jobs-list" aria-live="polite"></div>

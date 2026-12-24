@@ -430,8 +430,9 @@ function createApp(overrides = {}) {
       if (!auth) return;
 
       const category = url.searchParams.get('category') || '';
+      const location = url.searchParams.get('location') || '';
       const query = url.searchParams.get('q') || '';
-      const dashboard = jobService.getDashboardData({ category, query }, auth.user.id);
+      const dashboard = jobService.getDashboardData({ category, location, query }, auth.user.id);
       sendJson(res, 200, dashboard);
       return;
     }
@@ -448,9 +449,14 @@ function createApp(overrides = {}) {
 
       if (req.method === 'GET') {
         const category = url.searchParams.get('category') || '';
+        const location = url.searchParams.get('location') || '';
         const query = url.searchParams.get('q') || '';
-        const jobs = jobService.listJobs({ category, query }, auth.user.id);
-        sendJson(res, 200, { jobs, categories: jobService.listCategories() });
+        const jobs = jobService.listJobs({ category, location, query }, auth.user.id);
+        sendJson(res, 200, {
+          jobs,
+          categories: jobService.listCategories(),
+          locations: jobService.listLocations(),
+        });
         return;
       }
 
