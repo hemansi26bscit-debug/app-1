@@ -29,6 +29,17 @@ function loadConfig(overrides = {}) {
   const jwtIssuer = overrides.jwtIssuer ?? process.env.JWT_ISSUER ?? 'jobora-api';
   const jwtAudience = overrides.jwtAudience ?? process.env.JWT_AUDIENCE ?? 'jobora-client';
 
+  const adminSeed =
+    overrides.adminSeed ??
+    (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD
+      ? {
+          name: process.env.ADMIN_NAME || 'Jobora Admin',
+          email: process.env.ADMIN_EMAIL,
+          phone: process.env.ADMIN_PHONE || '+91 90000 00000',
+          password: process.env.ADMIN_PASSWORD,
+        }
+      : null);
+
   return {
     port,
     host,
@@ -42,6 +53,7 @@ function loadConfig(overrides = {}) {
     jwtExpiresInSec,
     jwtIssuer,
     jwtAudience,
+    adminSeed,
   };
 }
 

@@ -18,6 +18,9 @@
           </div>
         </div>
         <div class="header-actions">
+          <button type="button" id="admin-btn" class="inline-btn" hidden>
+            Admin
+          </button>
           <button type="button" id="notifications-btn" class="inline-btn notif-btn" hidden>
             Alerts <span id="notifications-badge" class="notif-badge" hidden>0</span>
           </button>
@@ -335,9 +338,14 @@
             <button type="button" id="close-job-detail-btn" class="inline-btn">
               &larr; Back to jobs
             </button>
-            <button type="button" id="delete-job-btn" class="action-btn danger" hidden>
-              Delete job
-            </button>
+            <div class="detail-badges">
+              <button type="button" id="report-job-btn" class="action-btn" hidden>
+                Report job
+              </button>
+              <button type="button" id="delete-job-btn" class="action-btn danger" hidden>
+                Delete job
+              </button>
+            </div>
           </div>
 
           <div class="detail-hero">
@@ -722,6 +730,56 @@
             </button>
           </form>
         </div>
+
+        <!-- Admin Dashboard (Admin role required on server) -->
+        <section id="admin-view" hidden aria-labelledby="admin-heading">
+          <div class="section-header">
+            <h2 id="admin-heading">Admin Dashboard</h2>
+            <span class="status-pill assigned">Admin only</span>
+          </div>
+          <div class="stats-grid admin-stats-grid">
+            <article class="stat-card">
+              <p class="stat-value" id="admin-stat-users">0</p>
+              <p class="stat-label">Users</p>
+            </article>
+            <article class="stat-card">
+              <p class="stat-value" id="admin-stat-suspended">0</p>
+              <p class="stat-label">Suspended</p>
+            </article>
+            <article class="stat-card">
+              <p class="stat-value" id="admin-stat-jobs">0</p>
+              <p class="stat-label">Jobs</p>
+            </article>
+            <article class="stat-card">
+              <p class="stat-value" id="admin-stat-reports">0</p>
+              <p class="stat-label">Open reports</p>
+            </article>
+          </div>
+
+          <section class="dashboard-section" aria-labelledby="admin-users-heading">
+            <h3 id="admin-users-heading">Manage users</h3>
+            <div id="admin-users-list" class="messages-list"></div>
+          </section>
+
+          <section class="dashboard-section" aria-labelledby="admin-jobs-heading">
+            <h3 id="admin-jobs-heading">Manage jobs</h3>
+            <div id="admin-jobs-list" class="messages-list"></div>
+          </section>
+
+          <section class="dashboard-section" aria-labelledby="admin-reports-heading">
+            <div class="section-header">
+              <h3 id="admin-reports-heading">Manage reports</h3>
+              <select id="admin-report-status-filter" class="job-status-select" aria-label="Filter reports by status">
+                <option value="All">All statuses</option>
+                <option value="Open">Open</option>
+                <option value="Reviewed">Reviewed</option>
+                <option value="Resolved">Resolved</option>
+                <option value="Dismissed">Dismissed</option>
+              </select>
+            </div>
+            <div id="admin-reports-list" class="messages-list"></div>
+          </section>
+        </section>
 
         <!-- Notifications View -->
         <section id="notifications-view" hidden aria-labelledby="notifications-heading">

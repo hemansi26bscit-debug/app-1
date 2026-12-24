@@ -561,6 +561,110 @@ function validateDirectMessageInput(payload) {
   return { valid: true, errors: {}, data: { body: rawBody } };
 }
 
+const USER_ROLES = ['user', 'admin'];
+const REPORT_TARGET_TYPES = ['job', 'user'];
+const REPORT_STATUSES = ['Open', 'Reviewed', 'Resolved', 'Dismissed'];
+
+function validateAdminUserUpdateInput(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return {
+      valid: false,
+      errors: { form: 'Request body must be a JSON object.' },
+      data: null,
+    };
+  }
+  const errors = {};
+  const data = {};
+
+  if (payload.role !== undefined) {
+    const rawRole = typeof payload.role === 'string' ? payload.role.trim().toLowerCase() : '';
+    if (!USER_ROLES.includes(rawRole)) {
+      errors.role = `Select a valid role (${USER_ROLES.join(', ')}).`;
+    } else {
+      data.role = rawRole;
+    }
+  }
+
+  if (payload.isSuspended !== undefined) {
+    if (typeof payload.isSuspended !== 'boolean') {
+      errors.isSuspended = 'isSuspended must be a boolean.';
+    } else {
+      data.isSuspended = payload.isSuspended;
+    }
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return { valid: false, errors, data: null };
+  }
+  if (Object.keys(data).length === 0) {
+    return {
+      valid: false,
+      errors: { form: 'Provide role or isSuspended to update.' },
+      data: null,
+    };
+  }
+  return { valid: true, errors: {}, data };
+}
+
+function validateReportInput(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return {
+      valid: false,
+      errors: { form: 'Request body must be a JSON object.' },
+      data: null,
+    };
+  }
+  const errors = {};
+  const rawType = typeof payload.targetType === 'string' ? payload.targetType.trim().toLowerCase() : '';
+  if (!REPORT_TARGET_TYPES.includes(rawType)) {
+    errors.targetType = `Select a valid target type (${REPORT_TARGET_TYPES.join(', ')}).`;
+  }
+  const targetId = Number(payload.targetId);
+  if (!Number.isInteger(targetId) || targetId <= 0) {
+    errors.targetId = 'Provide a valid numeric target ID.';
+  }
+  const reasonCheck = validateRequiredText(payload.reason, 'Reason', 10, 500);
+  if (!reasonCheck.valid) {
+    errors.reason = reasonCheck.error;
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return { valid: false, errors, data: null };
+  }
+  return {
+    valid: true,
+    errors: {},
+    data: { targetType: rawType, targetId, reason: reasonCheck.value },
+  };
+}
+
+function validateReportUpdateInput(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return {
+      valid: false,
+      errors: { form: 'Request body must be a JSON object.' },
+      data: null,
+    };
+  }
+  const errors = {};
+  const rawStatus = typeof payload.status === 'string' ? payload.status.trim() : '';
+  const matchedStatus = REPORT_STATUSES.find((s) => s.toLowerCase() === rawStatus.toLowerCase());
+  if (!matchedStatus) {
+    errors.status = `Select a valid report status (${REPORT_STATUSES.join(', ')}).`;
+  }
+  const noteCheck = validateOptionalText(payload.resolutionNote, 'Resolution note', 500);
+  if (!noteCheck.valid) {
+    errors.resolutionNote = noteCheck.error;
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return { valid: false, errors, data: null };
+  }
+  const data = { status: matchedStatus };
+  if (noteCheck.provided) data.resolutionNote = noteCheck.value;
+  return { valid: true, errors: {}, data };
+}
+
 module.exports = {
   JOB_CATEGORIES,
   WORK_MODES,
@@ -568,6 +672,9 @@ module.exports = {
   JOB_STATUSES,
   JOB_STATUS_TRANSITIONS,
   APPLICATION_STATUSES,
+  USER_ROLES,
+  REPORT_TARGET_TYPES,
+  REPORT_STATUSES,
   normalizeName,
   normalizeEmail,
   normalizePhone,
@@ -584,4 +691,7 @@ module.exports = {
   validateJobApplicationInput,
   validateApplicationStatusInput,
   validateDirectMessageInput,
+  validateAdminUserUpdateInput,
+  validateReportInput,
+  validateReportUpdateInput,
 };

@@ -21,13 +21,13 @@ function createAuthService(db, jwtConfig = {}) {
   `);
 
   const findPublicUserByIdStmt = db.prepare(`
-    SELECT id, full_name, email, phone, created_at
+    SELECT id, full_name, email, phone, role, is_suspended, created_at
     FROM users
     WHERE id = ?
   `);
 
   const findUserForLoginStmt = db.prepare(`
-    SELECT id, full_name, email, phone, password_hash, created_at
+    SELECT id, full_name, email, phone, role, is_suspended, password_hash, created_at
     FROM users
     WHERE email = ?
     LIMIT 1
@@ -39,6 +39,8 @@ function createAuthService(db, jwtConfig = {}) {
       name: row.full_name,
       email: row.email,
       phone: row.phone,
+      role: row.role || 'user',
+      isSuspended: Boolean(row.is_suspended),
       createdAt: row.created_at,
     };
   }
@@ -147,8 +149,16 @@ function createAuthService(db, jwtConfig = {}) {
       };
     }
 
+    if (row.is_suspended) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Your account has been suspended. Contact an administrator.',
+      };
+    }
+
     const signed = signJwt(
-      { sub: String(row.id), email: row.email },
+      { sub: String(row.id), email: row.email, role: row.role || 'user' },
       jwtConfig.secret,
       {
         expiresInSec: jwtConfig.expiresInSec,

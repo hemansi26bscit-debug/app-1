@@ -28,6 +28,8 @@ function openDatabase(dbPath) {
       bio TEXT NOT NULL DEFAULT '',
       location TEXT NOT NULL DEFAULT '',
       skills TEXT NOT NULL DEFAULT '',
+      role TEXT NOT NULL DEFAULT 'user',
+      is_suspended INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
       updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
     );
@@ -131,6 +133,23 @@ function openDatabase(dbPath) {
     );
 
     CREATE INDEX IF NOT EXISTS idx_direct_messages_conv ON direct_messages(conversation_id, id ASC);
+
+    CREATE TABLE IF NOT EXISTS reports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      reporter_user_id INTEGER NOT NULL,
+      target_type TEXT NOT NULL,
+      target_id INTEGER NOT NULL,
+      reason TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'Open',
+      resolution_note TEXT NOT NULL DEFAULT '',
+      resolved_by_user_id INTEGER,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      FOREIGN KEY (reporter_user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (resolved_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status, id DESC);
   `);
 
   // Safe migration for databases created before review_note/status_updated_at existed.
@@ -172,6 +191,8 @@ function openDatabase(dbPath) {
     ['bio', "TEXT NOT NULL DEFAULT ''"],
     ['location', "TEXT NOT NULL DEFAULT ''"],
     ['skills', "TEXT NOT NULL DEFAULT ''"],
+    ['role', "TEXT NOT NULL DEFAULT 'user'"],
+    ['is_suspended', 'INTEGER NOT NULL DEFAULT 0'],
   ]) {
     if (!existingColumns.has(colName)) {
       db.exec(`ALTER TABLE users ADD COLUMN ${colName} ${colDef};`);

@@ -994,3 +994,13 @@ select[aria-invalid="true"] {
   grid-template-columns: 1fr auto;
   gap: 8px;
 }
+
+.admin-stats-grid {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+@media (max-width: 640px) {
+  .admin-stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

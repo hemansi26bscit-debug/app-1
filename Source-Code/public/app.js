@@ -3,6 +3,7 @@
 const TOKEN_STORAGE_KEY = 'jobora_auth_token';
 
 const pageContainer = document.getElementById('page-container');
+const adminBtn = document.getElementById('admin-btn');
 const notificationsBtn = document.getElementById('notifications-btn');
 const notificationsBadge = document.getElementById('notifications-badge');
 const headerSignoutBtn = document.getElementById('header-signout-btn');
@@ -42,7 +43,19 @@ const jobDetailView = document.getElementById('job-detail-view');
 const postJobView = document.getElementById('post-job-view');
 const myJobsView = document.getElementById('my-jobs-view');
 const applicationsView = document.getElementById('applications-view');
+const adminView = document.getElementById('admin-view');
 const notificationsView = document.getElementById('notifications-view');
+
+// Admin elements
+const adminStatUsers = document.getElementById('admin-stat-users');
+const adminStatSuspended = document.getElementById('admin-stat-suspended');
+const adminStatJobs = document.getElementById('admin-stat-jobs');
+const adminStatReports = document.getElementById('admin-stat-reports');
+const adminUsersList = document.getElementById('admin-users-list');
+const adminJobsList = document.getElementById('admin-jobs-list');
+const adminReportStatusFilter = document.getElementById('admin-report-status-filter');
+const adminReportsList = document.getElementById('admin-reports-list');
+const reportJobBtn = document.getElementById('report-job-btn');
 const profileView = document.getElementById('profile-view');
 const messagesView = document.getElementById('messages-view');
 const findJobsSection = document.getElementById('find-jobs-section');
@@ -290,6 +303,7 @@ function statusClassName(status) {
 function switchAuthMode(mode) {
   clearErrors();
   pageContainer.classList.remove('wide');
+  adminBtn.hidden = true;
   notificationsBtn.hidden = true;
   headerSignoutBtn.hidden = true;
   workspacePanel.hidden = true;
@@ -317,6 +331,7 @@ function hideAllWorkspaceViews() {
   postJobView.hidden = true;
   myJobsView.hidden = true;
   applicationsView.hidden = true;
+  adminView.hidden = true;
   notificationsView.hidden = true;
   profileView.hidden = true;
   messagesView.hidden = true;
@@ -378,6 +393,11 @@ function switchWorkspaceTab(tab) {
     pageTitle.textContent = 'My Applications';
     pageSubtitle.textContent = 'Track your submitted applications and status updates.';
     loadApplications();
+  } else if (tab === 'admin') {
+    adminView.hidden = false;
+    pageTitle.textContent = 'Admin Dashboard';
+    pageSubtitle.textContent = 'Manage users, moderate jobs, and review reports.';
+    loadAdminDashboard();
   } else if (tab === 'notifications') {
     lastListTab = 'notifications';
     notificationsView.hidden = false;
@@ -405,6 +425,7 @@ function enterWorkspace(user, expiresAt) {
   loginForm.hidden = true;
   registerForm.hidden = true;
   registeredPanel.hidden = true;
+  adminBtn.hidden = user?.role !== 'admin';
   notificationsBtn.hidden = false;
   headerSignoutBtn.hidden = false;
   workspacePanel.hidden = false;
@@ -704,6 +725,7 @@ function populateJobDetail(job) {
 
   detailJobPosted.textContent = `${formatRelativeTime(job.postedAt)} (${new Date(job.postedAt).toLocaleDateString()})`;
   deleteJobBtn.hidden = !job.isOwner;
+  reportJobBtn.hidden = Boolean(job.isOwner);
 
   // Apply section state
   applyStatusBox.hidden = true;
@@ -1349,6 +1371,240 @@ async function loadApplications() {
   }
 }
 
+async function loadAdminDashboard() {
+  const statusFilter = adminReportStatusFilter.value || 'All';
+  const reportSuffix = statusFilter !== 'All' ? `?status=${encodeURIComponent(statusFilter)}` : '';
+  try {
+    const [ovRes, usersRes, jobsRes, reportsRes] = await Promise.all([
+      apiFetch('/api/admin/overview'),
+      apiFetch('/api/admin/users'),
+      apiFetch('/api/admin/jobs'),
+      apiFetch(`/api/admin/reports${reportSuffix}`),
+    ]);
+
+    if (ovRes.response.status === 403) {
+      adminBtn.hidden = true;
+      switchWorkspaceTab('home');
+      setBanner('Administrator permission required.');
+      return;
+    }
+
+    if (ovRes.response.ok) {
+      adminStatUsers.textContent = String(ovRes.data.users.total);
+      adminStatSuspended.textContent = String(ovRes.data.users.suspended);
+      adminStatJobs.textContent = String(ovRes.data.jobs.total);
+      adminStatReports.textContent = String(ovRes.data.reports.open);
+    }
+
+    // Users list
+    adminUsersList.textContent = '';
+    for (const u of usersRes.data.users || []) {
+      const card = document.createElement('article');
+      card.className = 'message-card';
+      const row = document.createElement('div');
+      row.className = 'applicant-row';
+      const info = document.createElement('div');
+      const title = document.createElement('p');
+      title.className = 'message-author';
+      title.style.margin = '0 0 2px';
+      title.textContent = `${u.name} (${u.role})${u.isSuspended ? ' — Suspended' : ''}`;
+      const meta = document.createElement('p');
+      meta.className = 'message-time';
+      meta.style.margin = '0';
+      meta.textContent = `${u.email} · ${u.jobsPosted} jobs · ${u.applicationsCount} apps`;
+      info.append(title, meta);
+
+      const controls = document.createElement('div');
+      controls.className = 'detail-badges';
+      if (currentUser && u.id !== currentUser.id) {
+        const roleSelect = document.createElement('select');
+        roleSelect.className = 'job-status-select';
+        for (const r of ['user', 'admin']) {
+          const opt = document.createElement('option');
+          opt.value = r;
+          opt.textContent = r;
+          roleSelect.appendChild(opt);
+        }
+        roleSelect.value = u.role;
+        roleSelect.addEventListener('change', async () => {
+          const res = await apiFetch(`/api/admin/users/${u.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ role: roleSelect.value }),
+          });
+          if (!res.response.ok) {
+            setBanner(res.data.error || 'Could not update role.');
+            roleSelect.value = u.role;
+            return;
+          }
+          setBanner(`Updated ${u.name} role to ${roleSelect.value}.`, 'success');
+          await loadAdminDashboard();
+        });
+
+        const suspendBtn = document.createElement('button');
+        suspendBtn.type = 'button';
+        suspendBtn.className = `action-btn${u.isSuspended ? '' : ' danger'}`;
+        suspendBtn.textContent = u.isSuspended ? 'Unsuspend' : 'Suspend';
+        suspendBtn.addEventListener('click', async () => {
+          const res = await apiFetch(`/api/admin/users/${u.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ isSuspended: !u.isSuspended }),
+          });
+          if (!res.response.ok) {
+            setBanner(res.data.error || 'Could not update user status.');
+            return;
+          }
+          setBanner(`${u.name} ${u.isSuspended ? 'unsuspended' : 'suspended'}.`, 'success');
+          await loadAdminDashboard();
+        });
+        controls.append(roleSelect, suspendBtn);
+      } else {
+        const selfTag = document.createElement('span');
+        selfTag.className = 'hint-text';
+        selfTag.textContent = 'Current admin';
+        controls.appendChild(selfTag);
+      }
+      row.append(info, controls);
+      card.appendChild(row);
+      adminUsersList.appendChild(card);
+    }
+
+    // Jobs list
+    adminJobsList.textContent = '';
+    for (const j of jobsRes.data.jobs || []) {
+      const card = document.createElement('article');
+      card.className = 'message-card';
+      const row = document.createElement('div');
+      row.className = 'applicant-row';
+      const info = document.createElement('div');
+      const title = document.createElement('p');
+      title.className = 'message-author';
+      title.style.margin = '0 0 2px';
+      title.textContent = `${j.title} — ${j.company}`;
+      const meta = document.createElement('p');
+      meta.className = 'message-time';
+      meta.style.margin = '0';
+      meta.textContent = `${j.category} · ${j.location} · Poster: ${j.posterName} · ${j.applicationsCount} apps`;
+      info.append(title, meta);
+
+      const controls = document.createElement('div');
+      controls.className = 'detail-badges';
+      const statusSel = document.createElement('select');
+      statusSel.className = 'job-status-select';
+      for (const st of JOB_STATUS_OPTIONS) {
+        const opt = document.createElement('option');
+        opt.value = st;
+        opt.textContent = st;
+        statusSel.appendChild(opt);
+      }
+      statusSel.value = j.status;
+      statusSel.addEventListener('change', async () => {
+        const res = await apiFetch(`/api/admin/jobs/${j.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: statusSel.value }),
+        });
+        if (!res.response.ok) {
+          setBanner(res.data.error || 'Could not moderate job.');
+          statusSel.value = j.status;
+          return;
+        }
+        setBanner(`Job "${j.title}" set to ${statusSel.value}.`, 'success');
+        await loadAdminDashboard();
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'action-btn danger';
+      delBtn.textContent = 'Delete';
+      delBtn.addEventListener('click', async () => {
+        const res = await apiFetch(`/api/admin/jobs/${j.id}`, { method: 'DELETE' });
+        if (!res.response.ok) {
+          setBanner(res.data.error || 'Could not delete job.');
+          return;
+        }
+        setBanner(`Deleted job "${j.title}".`, 'success');
+        await loadAdminDashboard();
+      });
+      controls.append(statusSel, delBtn);
+      row.append(info, controls);
+      card.appendChild(row);
+      adminJobsList.appendChild(card);
+    }
+
+    // Reports list
+    adminReportsList.textContent = '';
+    const reports = reportsRes.data.reports || [];
+    if (reports.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'empty-state';
+      empty.textContent = 'No reports found.';
+      adminReportsList.appendChild(empty);
+    } else {
+      for (const r of reports) {
+        const card = document.createElement('article');
+        card.className = 'message-card';
+        const top = document.createElement('div');
+        top.className = 'job-card-top';
+        const info = document.createElement('div');
+        const title = document.createElement('p');
+        title.className = 'message-author';
+        title.style.margin = '0 0 2px';
+        title.textContent = `Report #${r.id} — ${r.targetType} #${r.targetId}`;
+        const meta = document.createElement('p');
+        meta.className = 'message-time';
+        meta.style.margin = '0';
+        meta.textContent = `By ${r.reporterName} · ${new Date(r.createdAt).toLocaleString()}`;
+        info.append(title, meta);
+        const pill = document.createElement('span');
+        pill.className = `status-pill ${statusClassName(r.status)}`;
+        pill.textContent = r.status;
+        top.append(info, pill);
+
+        const body = document.createElement('p');
+        body.className = 'message-body';
+        body.style.marginTop = '8px';
+        body.textContent = r.reason;
+
+        const controls = document.createElement('div');
+        controls.className = 'status-update-controls';
+        const noteInput = document.createElement('input');
+        noteInput.type = 'text';
+        noteInput.maxLength = 500;
+        noteInput.value = r.resolutionNote || '';
+        noteInput.placeholder = 'Resolution note...';
+        const sel = document.createElement('select');
+        for (const st of ['Open', 'Reviewed', 'Resolved', 'Dismissed']) {
+          const opt = document.createElement('option');
+          opt.value = st;
+          opt.textContent = st;
+          sel.appendChild(opt);
+        }
+        sel.value = r.status;
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'action-btn primary';
+        saveBtn.textContent = 'Update';
+        saveBtn.addEventListener('click', async () => {
+          const res = await apiFetch(`/api/admin/reports/${r.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ status: sel.value, resolutionNote: noteInput.value }),
+          });
+          if (!res.response.ok) {
+            setBanner(res.data.error || 'Could not update report.');
+            return;
+          }
+          setBanner(`Report #${r.id} updated to ${sel.value}.`, 'success');
+          await loadAdminDashboard();
+        });
+        controls.append(noteInput, sel, saveBtn);
+        card.append(top, body, controls);
+        adminReportsList.appendChild(card);
+      }
+    }
+  } catch {
+    setBanner('Network error while loading admin dashboard.');
+  }
+}
+
 function updateNotificationBadge(count) {
   const safeCount = Math.max(0, Number(count) || 0);
   notificationsBadge.textContent = String(safeCount);
@@ -1806,6 +2062,25 @@ tabMyJobs.addEventListener('click', () => switchWorkspaceTab('myJobs'));
 tabApplications.addEventListener('click', () => switchWorkspaceTab('applications'));
 tabProfile.addEventListener('click', () => switchWorkspaceTab('profile'));
 tabMessages.addEventListener('click', () => switchWorkspaceTab('messages'));
+adminBtn.addEventListener('click', () => switchWorkspaceTab('admin'));
+adminReportStatusFilter.addEventListener('change', () => loadAdminDashboard());
+reportJobBtn.addEventListener('click', async () => {
+  if (!activeDetailJobId) return;
+  const reason = window.prompt('Describe why you are reporting this job (10-500 characters):');
+  if (!reason || reason.trim().length < 10) {
+    if (reason !== null) setBanner('Report reason must be at least 10 characters.');
+    return;
+  }
+  const { response, data } = await apiFetch('/api/reports', {
+    method: 'POST',
+    body: JSON.stringify({ targetType: 'job', targetId: activeDetailJobId, reason }),
+  });
+  if (!response.ok) {
+    setBanner(data.fields?.reason || data.error || 'Could not submit report.');
+    return;
+  }
+  setBanner('Report submitted for admin review.', 'success');
+});
 notificationsBtn.addEventListener('click', () => switchWorkspaceTab('notifications'));
 notifUnreadOnly.addEventListener('change', () => loadNotifications());
 markAllReadBtn.addEventListener('click', async () => {

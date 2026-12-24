@@ -10,6 +10,7 @@ const { createAuthService } = require('./authService');
 const { createProfileService } = require('./profileService');
 const { createNotificationService } = require('./notificationService');
 const { createMessagingService } = require('./messagingService');
+const { createAdminService } = require('./adminService');
 const { createJobService } = require('./jobService');
 const { applySecurityHeaders, createRateLimiter, readJsonBody } = require('./security');
 const { extractBearerToken, verifyJwt } = require('./jwt');
@@ -90,7 +91,12 @@ function createApp(overrides = {}) {
   const profileService = createProfileService(db);
   const notificationService = createNotificationService(db);
   const messagingService = createMessagingService(db, notificationService);
+  const adminService = createAdminService(db);
   const jobService = createJobService(db, notificationService);
+
+  const adminSeedReady = config.adminSeed
+    ? adminService.seedAdminAccount(config.adminSeed)
+    : Promise.resolve(false);
   const checkRegisterRateLimit = createRateLimiter({
     max: config.rateLimitMax,
     windowMs: config.rateLimitWindowMs,
@@ -131,10 +137,31 @@ function createApp(overrides = {}) {
       return null;
     }
 
+    if (user.isSuspended) {
+      sendJson(res, 403, {
+        error: 'Your account has been suspended. Contact an administrator.',
+        code: 'ACCOUNT_SUSPENDED',
+      });
+      return null;
+    }
+
     return {
       user,
       tokenExpiresAt: new Date(verification.payload.exp * 1000).toISOString(),
     };
+  }
+
+  function requireAdmin(req, res) {
+    const auth = authenticateRequest(req, res);
+    if (!auth) return null;
+    if (auth.user.role !== 'admin') {
+      sendJson(res, 403, {
+        error: 'Administrator permission required.',
+        code: 'ADMIN_REQUIRED',
+      });
+      return null;
+    }
+    return auth;
   }
 
   const server = http.createServer(async (req, res) => {
@@ -878,6 +905,174 @@ function createApp(overrides = {}) {
       return;
     }
 
+    if (url.pathname === '/api/reports') {
+      if (req.method !== 'POST') {
+        res.setHeader('Allow', 'POST');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      let body;
+      try {
+        body = await readJsonBody(req, config.maxBodyBytes);
+      } catch (err) {
+        if (err.statusCode === 413) res.setHeader('Connection', 'close');
+        sendJson(res, err.statusCode || 400, { error: err.message });
+        return;
+      }
+
+      const result = adminService.createReport(auth.user.id, body);
+      sendJson(
+        res,
+        result.status,
+        result.ok
+          ? { message: 'Report submitted for admin review.', report: result.report }
+          : { error: result.error, fields: result.fields }
+      );
+      return;
+    }
+
+    if (url.pathname === '/api/admin/overview') {
+      if (req.method !== 'GET') {
+        res.setHeader('Allow', 'GET');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+      if (!requireAdmin(req, res)) return;
+      sendJson(res, 200, adminService.getOverview());
+      return;
+    }
+
+    if (url.pathname === '/api/admin/users') {
+      if (req.method !== 'GET') {
+        res.setHeader('Allow', 'GET');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+      if (!requireAdmin(req, res)) return;
+      sendJson(res, 200, { users: adminService.listUsers() });
+      return;
+    }
+
+    const adminUserMatch = url.pathname.match(/^\/api\/admin\/users\/([^/]+)$/);
+    if (adminUserMatch) {
+      if (!['PATCH', 'PUT'].includes(req.method)) {
+        res.setHeader('Allow', 'PATCH, PUT');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+      const auth = requireAdmin(req, res);
+      if (!auth) return;
+
+      let body;
+      try {
+        body = await readJsonBody(req, config.maxBodyBytes);
+      } catch (err) {
+        if (err.statusCode === 413) res.setHeader('Connection', 'close');
+        sendJson(res, err.statusCode || 400, { error: err.message });
+        return;
+      }
+
+      const result = adminService.updateUser(auth.user.id, adminUserMatch[1], body);
+      sendJson(
+        res,
+        result.status,
+        result.ok ? { message: 'User updated.', user: result.user } : { error: result.error, fields: result.fields }
+      );
+      return;
+    }
+
+    if (url.pathname === '/api/admin/jobs') {
+      if (req.method !== 'GET') {
+        res.setHeader('Allow', 'GET');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+      if (!requireAdmin(req, res)) return;
+      sendJson(res, 200, { jobs: adminService.listJobs() });
+      return;
+    }
+
+    const adminJobMatch = url.pathname.match(/^\/api\/admin\/jobs\/([^/]+)$/);
+    if (adminJobMatch) {
+      if (!['PATCH', 'PUT', 'DELETE'].includes(req.method)) {
+        res.setHeader('Allow', 'PATCH, PUT, DELETE');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+      if (!requireAdmin(req, res)) return;
+
+      if (req.method === 'DELETE') {
+        const result = adminService.deleteJob(adminJobMatch[1]);
+        sendJson(
+          res,
+          result.status,
+          result.ok ? { message: 'Job removed by admin.' } : { error: result.error }
+        );
+        return;
+      }
+
+      let body;
+      try {
+        body = await readJsonBody(req, config.maxBodyBytes);
+      } catch (err) {
+        if (err.statusCode === 413) res.setHeader('Connection', 'close');
+        sendJson(res, err.statusCode || 400, { error: err.message });
+        return;
+      }
+
+      const result = adminService.moderateJob(adminJobMatch[1], body);
+      sendJson(
+        res,
+        result.status,
+        result.ok ? { message: 'Job moderated.', job: result.job } : { error: result.error, fields: result.fields }
+      );
+      return;
+    }
+
+    if (url.pathname === '/api/admin/reports') {
+      if (req.method !== 'GET') {
+        res.setHeader('Allow', 'GET');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+      if (!requireAdmin(req, res)) return;
+      const status = url.searchParams.get('status') || '';
+      sendJson(res, 200, { reports: adminService.listReports({ status }) });
+      return;
+    }
+
+    const adminReportMatch = url.pathname.match(/^\/api\/admin\/reports\/([^/]+)$/);
+    if (adminReportMatch) {
+      if (!['PATCH', 'PUT'].includes(req.method)) {
+        res.setHeader('Allow', 'PATCH, PUT');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+      const auth = requireAdmin(req, res);
+      if (!auth) return;
+
+      let body;
+      try {
+        body = await readJsonBody(req, config.maxBodyBytes);
+      } catch (err) {
+        if (err.statusCode === 413) res.setHeader('Connection', 'close');
+        sendJson(res, err.statusCode || 400, { error: err.message });
+        return;
+      }
+
+      const result = adminService.updateReport(auth.user.id, adminReportMatch[1], body);
+      sendJson(
+        res,
+        result.status,
+        result.ok ? { message: 'Report updated.', report: result.report } : { error: result.error, fields: result.fields }
+      );
+      return;
+    }
+
     if (url.pathname.startsWith('/api/')) {
       sendJson(res, 404, { error: 'API endpoint not found.' });
       return;
@@ -915,19 +1110,26 @@ function createApp(overrides = {}) {
     });
   }
 
-  return { server, db, config, close };
+  return { server, db, config, adminSeedReady, close };
 }
 
 if (require.main === module) {
-  const { server, config, close } = createApp();
+  const { server, config, adminSeedReady, close } = createApp();
   if (config.jwtSecretIsEphemeral) {
     console.warn(
       '[jobora] JWT_SECRET is not set (or shorter than 32 chars); using a random ephemeral secret. Set JWT_SECRET in production.'
     );
   }
-  server.listen(config.port, config.host, () => {
-    console.log(`Jobora server running at http://${config.host}:${config.port}`);
-  });
+  adminSeedReady
+    .then(() => {
+      server.listen(config.port, config.host, () => {
+        console.log(`Jobora server running at http://${config.host}:${config.port}`);
+      });
+    })
+    .catch((err) => {
+      console.error('[jobora] startup error:', err.message);
+      process.exit(1);
+    });
 
   const shutdown = () => {
     close().finally(() => process.exit(0));
