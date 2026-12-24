@@ -4,6 +4,26 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [19c37f2] - 2026-12-24 15:07:00 IST
+
+- **Progression**: `359309a` --> `a67632c` --> `19c37f2`
+- **Old Commit Hash**: `359309a` (changelog commit: `a67632c`)
+- **New Commit Hash**: `19c37f2`
+- **Timestamp (IST)**: `2026-12-24 15:07:00 IST`
+- **Commit Message**: `feat(admin): add RBAC admin dashboard for users, jobs, and reports`
+
+### Progression Summary
+Added `role` (`user`/`admin`) and `is_suspended` to `users` (safe `ALTER TABLE` migration), the `reports` table, and `Source-Code/src/adminService.js` with env/config admin seeding and self-lockout guards.
+Added live DB-backed `requireAdmin` RBAC enforcement on `/api/admin/*` (overview, user role/suspension management, job moderation/deletion, report review/resolution) plus `POST /api/reports` for regular users.
+Built the **Admin Dashboard** UI (shown only to admins) and **Report job** button on **Job Details**, added `admin.test.js`, and verified all 111 `node:test` cases pass in 2.71 s.
+
+### Keylogger Report
+Latest local log file is `setup/keylogger/Windows/logs/2026-12-24__15-02-35.log` (1 byte, created `2026-12-24 15:02:35 IST`).
+Previous session log `2026-12-24__14-13-27.log` ended at 3729 bytes (`2026-12-24 14:54:26 IST`).
+Raw keylog contents were not parsed automatically because `python` is unavailable on this machine.
+
+---
+
 ## [359309a] - 2026-12-24 14:54:00 IST
 
 - **Progression**: `bca249d` --> `2a220ad` --> `359309a`
