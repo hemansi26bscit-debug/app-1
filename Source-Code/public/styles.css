@@ -130,8 +130,14 @@ body {
   margin-bottom: 20px;
 }
 
-.tabs-3 {
-  grid-template-columns: repeat(3, 1fr);
+.tabs-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+@media (max-width: 560px) {
+  .tabs-4 {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 
 .tab-btn {
@@ -186,12 +192,13 @@ label {
 }
 
 input,
-textarea {
+textarea,
+select {
   width: 100%;
   padding: 11px 13px;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: transparent;
+  background: var(--surface);
   color: var(--text);
   font-family: inherit;
   font-size: 0.95rem;
@@ -209,14 +216,16 @@ input[readonly] {
 }
 
 input:focus,
-textarea:focus {
+textarea:focus,
+select:focus {
   outline: none;
   border-color: var(--primary);
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
 }
 
 input[aria-invalid="true"],
-textarea[aria-invalid="true"] {
+textarea[aria-invalid="true"],
+select[aria-invalid="true"] {
   border-color: var(--danger);
 }
 
@@ -688,4 +697,16 @@ textarea[aria-invalid="true"] {
   margin: 12px 0;
   font-size: 0.92rem;
   line-height: 1.5;
+}
+
+.detail-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.detail-footer .meta-line {
+  margin: 0;
 }

@@ -140,15 +140,27 @@ test('Jobora home dashboard, jobs, categories & navigation', async (t) => {
     assert.equal(missingRes.status, 404);
   });
 
-  await t.test('rejects non-GET methods on dashboard and jobs endpoints', async () => {
-    for (const path of ['/api/dashboard', '/api/jobs', `/api/jobs/${sampleJobId}`]) {
-      const res = await fetch(`${baseUrl}${path}`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      assert.equal(res.status, 405);
-      assert.equal(res.headers.get('allow'), 'GET');
-    }
+  await t.test('rejects disallowed methods on dashboard and jobs endpoints', async () => {
+    const dashRes = await fetch(`${baseUrl}/api/dashboard`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(dashRes.status, 405);
+    assert.equal(dashRes.headers.get('allow'), 'GET');
+
+    const jobsRes = await fetch(`${baseUrl}/api/jobs`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(jobsRes.status, 405);
+    assert.equal(jobsRes.headers.get('allow'), 'GET, POST');
+
+    const jobItemRes = await fetch(`${baseUrl}/api/jobs/${sampleJobId}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(jobItemRes.status, 405);
+    assert.equal(jobItemRes.headers.get('allow'), 'GET, DELETE');
   });
 
   await t.test('seeding jobs is idempotent when reopening a database', () => {

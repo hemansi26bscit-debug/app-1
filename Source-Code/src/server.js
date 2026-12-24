@@ -431,14 +431,14 @@ function createApp(overrides = {}) {
 
       const category = url.searchParams.get('category') || '';
       const query = url.searchParams.get('q') || '';
-      const dashboard = jobService.getDashboardData({ category, query });
+      const dashboard = jobService.getDashboardData({ category, query }, auth.user.id);
       sendJson(res, 200, dashboard);
       return;
     }
 
     if (url.pathname === '/api/jobs') {
-      if (req.method !== 'GET') {
-        res.setHeader('Allow', 'GET');
+      if (!['GET', 'POST'].includes(req.method)) {
+        res.setHeader('Allow', 'GET, POST');
         sendJson(res, 405, { error: 'Method not allowed.' });
         return;
       }
@@ -446,17 +446,38 @@ function createApp(overrides = {}) {
       const auth = authenticateRequest(req, res);
       if (!auth) return;
 
-      const category = url.searchParams.get('category') || '';
-      const query = url.searchParams.get('q') || '';
-      const jobs = jobService.listJobs({ category, query });
-      sendJson(res, 200, { jobs, categories: jobService.listCategories() });
+      if (req.method === 'GET') {
+        const category = url.searchParams.get('category') || '';
+        const query = url.searchParams.get('q') || '';
+        const jobs = jobService.listJobs({ category, query }, auth.user.id);
+        sendJson(res, 200, { jobs, categories: jobService.listCategories() });
+        return;
+      }
+
+      let body;
+      try {
+        body = await readJsonBody(req, config.maxBodyBytes);
+      } catch (err) {
+        if (err.statusCode === 413) res.setHeader('Connection', 'close');
+        sendJson(res, err.statusCode || 400, { error: err.message });
+        return;
+      }
+
+      const result = jobService.createJob(auth.user, body);
+      sendJson(
+        res,
+        result.status,
+        result.ok
+          ? { message: 'Job posted successfully.', job: result.job }
+          : { error: result.error, fields: result.fields }
+      );
       return;
     }
 
     const jobItemMatch = url.pathname.match(/^\/api\/jobs\/([^/]+)$/);
     if (jobItemMatch) {
-      if (req.method !== 'GET') {
-        res.setHeader('Allow', 'GET');
+      if (!['GET', 'DELETE'].includes(req.method)) {
+        res.setHeader('Allow', 'GET, DELETE');
         sendJson(res, 405, { error: 'Method not allowed.' });
         return;
       }
@@ -464,7 +485,17 @@ function createApp(overrides = {}) {
       const auth = authenticateRequest(req, res);
       if (!auth) return;
 
-      const result = jobService.getJobById(jobItemMatch[1]);
+      if (req.method === 'DELETE') {
+        const result = jobService.deleteJob(auth.user.id, jobItemMatch[1]);
+        sendJson(
+          res,
+          result.status,
+          result.ok ? { message: 'Job deleted successfully.' } : { error: result.error }
+        );
+        return;
+      }
+
+      const result = jobService.getJobById(jobItemMatch[1], auth.user.id);
       sendJson(
         res,
         result.status,

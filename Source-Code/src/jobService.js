@@ -1,10 +1,17 @@
 'use strict';
 
+const { validateJobPostInput } = require('./validation');
+
 function escapeLike(value) {
   return value.replace(/[\\%_]/g, '\\$&');
 }
 
-function mapJob(row) {
+function mapJob(row, viewerUserId = null) {
+  const isOwner =
+    viewerUserId !== null &&
+    row.posted_by_user_id !== null &&
+    Number(row.posted_by_user_id) === Number(viewerUserId);
+
   return {
     id: row.id,
     title: row.title,
@@ -22,6 +29,10 @@ function mapJob(row) {
           .map((s) => s.trim())
           .filter(Boolean)
       : [],
+    contactEmail: row.contact_email || '',
+    contactPhone: row.contact_phone || '',
+    postedByUserId: row.posted_by_user_id ?? null,
+    isOwner,
     postedAt: row.posted_at,
   };
 }
@@ -56,6 +67,20 @@ function createJobService(db) {
     WHERE is_active = 1
   `);
 
+  const insertJobStmt = db.prepare(`
+    INSERT INTO jobs (
+      title, company, category, location, work_mode,
+      employment_type, salary_range, experience_level,
+      description, skills, contact_email, contact_phone,
+      posted_by_user_id, posted_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  const deleteJobStmt = db.prepare(`
+    DELETE FROM jobs
+    WHERE id = ? AND posted_by_user_id = ?
+  `);
+
   function listCategories() {
     return listCategoriesStmt.all().map((row) => ({
       name: row.name,
@@ -63,7 +88,7 @@ function createJobService(db) {
     }));
   }
 
-  function listJobs({ category = '', query = '' } = {}) {
+  function listJobs({ category = '', query = '' } = {}, viewerUserId = null) {
     const cleanCategory = typeof category === 'string' ? category.trim() : '';
     const cleanQuery = typeof query === 'string' ? query.trim().slice(0, 100) : '';
 
@@ -91,15 +116,15 @@ function createJobService(db) {
       LIMIT 100
     `;
 
-    return db.prepare(sql).all(...params).map(mapJob);
+    return db.prepare(sql).all(...params).map((row) => mapJob(row, viewerUserId));
   }
 
-  function listRecentJobs(limit = 4) {
+  function listRecentJobs(limit = 4, viewerUserId = null) {
     const safeLimit = Math.max(1, Math.min(20, Number(limit) || 4));
-    return listRecentJobsStmt.all(safeLimit).map(mapJob);
+    return listRecentJobsStmt.all(safeLimit).map((row) => mapJob(row, viewerUserId));
   }
 
-  function getJobById(jobId) {
+  function getJobById(jobId, viewerUserId = null) {
     const id = Number(jobId);
     if (!Number.isInteger(id) || id <= 0) {
       return { ok: false, status: 400, error: 'Invalid job ID.' };
@@ -108,14 +133,88 @@ function createJobService(db) {
     if (!row) {
       return { ok: false, status: 404, error: 'Job not found.' };
     }
-    return { ok: true, status: 200, job: mapJob(row) };
+    return { ok: true, status: 200, job: mapJob(row, viewerUserId) };
   }
 
-  function getDashboardData({ category = '', query = '' } = {}) {
+  function createJob(authUser, payload) {
+    const validation = validateJobPostInput(payload, authUser.name);
+    if (!validation.valid) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Validation failed.',
+        fields: validation.errors,
+      };
+    }
+
+    const job = validation.data;
+    const postedAt = new Date().toISOString();
+
+    try {
+      const result = insertJobStmt.run(
+        job.title,
+        job.company,
+        job.category,
+        job.location,
+        job.workMode,
+        job.employmentType,
+        job.salaryRange,
+        job.experienceLevel,
+        job.description,
+        job.skills,
+        job.contactEmail,
+        job.contactPhone,
+        Number(authUser.id),
+        postedAt
+      );
+      const created = findJobByIdStmt.get(result.lastInsertRowid);
+      return {
+        ok: true,
+        status: 201,
+        job: mapJob(created, authUser.id),
+      };
+    } catch (err) {
+      const msg = String(err && err.message ? err.message : '');
+      if (msg.includes('UNIQUE constraint failed')) {
+        return {
+          ok: false,
+          status: 409,
+          error: 'A job with this title and company already exists.',
+          fields: { title: 'A job with this title and company already exists.' },
+        };
+      }
+      throw err;
+    }
+  }
+
+  function deleteJob(authUserId, jobId) {
+    const id = Number(jobId);
+    if (!Number.isInteger(id) || id <= 0) {
+      return { ok: false, status: 400, error: 'Invalid job ID.' };
+    }
+    const existing = findJobByIdStmt.get(id);
+    if (!existing) {
+      return { ok: false, status: 404, error: 'Job not found.' };
+    }
+    if (
+      existing.posted_by_user_id === null ||
+      Number(existing.posted_by_user_id) !== Number(authUserId)
+    ) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'You can only delete jobs that you posted.',
+      };
+    }
+    deleteJobStmt.run(id, Number(authUserId));
+    return { ok: true, status: 200 };
+  }
+
+  function getDashboardData({ category = '', query = '' } = {}, viewerUserId = null) {
     const categories = listCategories();
     const totalJobs = Number(countActiveJobsStmt.get().total);
-    const recentJobs = listRecentJobs(4);
-    const availableJobs = listJobs({ category, query });
+    const recentJobs = listRecentJobs(4, viewerUserId);
+    const availableJobs = listJobs({ category, query }, viewerUserId);
 
     return {
       summary: {
@@ -135,6 +234,8 @@ function createJobService(db) {
     listJobs,
     listRecentJobs,
     getJobById,
+    createJob,
+    deleteJob,
     getDashboardData,
   };
 }

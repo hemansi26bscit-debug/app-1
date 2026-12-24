@@ -192,7 +192,7 @@
 
       <!-- Authenticated Workspace (Home Dashboard, Profile & Messages) -->
       <section id="workspace-panel" hidden>
-        <nav class="tabs tabs-3" role="tablist" aria-label="Main navigation">
+        <nav class="tabs tabs-4" role="tablist" aria-label="Main navigation">
           <button
             type="button"
             id="tab-home"
@@ -202,6 +202,16 @@
             aria-controls="home-view"
           >
             Home
+          </button>
+          <button
+            type="button"
+            id="tab-post-job"
+            class="tab-btn"
+            role="tab"
+            aria-selected="false"
+            aria-controls="post-job-view"
+          >
+            Post a Job
           </button>
           <button
             type="button"
@@ -286,8 +296,180 @@
             <div class="job-meta-row" id="detail-job-meta"></div>
             <p class="job-description" id="detail-job-description"></p>
             <div class="skill-chips" id="detail-job-skills"></div>
-            <p class="meta-line" id="detail-job-posted"></p>
+            <div class="session-details" id="detail-job-contact"></div>
+            <div class="detail-footer">
+              <p class="meta-line" id="detail-job-posted"></p>
+              <button type="button" id="delete-job-btn" class="action-btn danger" hidden>
+                Delete job
+              </button>
+            </div>
           </aside>
+        </div>
+
+        <!-- Post a Job -->
+        <div id="post-job-view" hidden role="tabpanel" aria-labelledby="tab-post-job">
+          <form id="post-job-form" novalidate>
+            <div class="field-grid">
+              <div class="field">
+                <label for="job-title">Job title</label>
+                <input
+                  id="job-title"
+                  name="title"
+                  type="text"
+                  maxlength="100"
+                  placeholder="e.g. Junior Backend Engineer"
+                  required
+                />
+                <p class="error-text" id="job-title-error" role="alert"></p>
+              </div>
+              <div class="field">
+                <label for="job-company">Company name</label>
+                <input
+                  id="job-company"
+                  name="company"
+                  type="text"
+                  maxlength="100"
+                  placeholder="e.g. Acme Tech"
+                  required
+                />
+                <p class="error-text" id="job-company-error" role="alert"></p>
+              </div>
+            </div>
+
+            <div class="field-grid">
+              <div class="field">
+                <label for="job-category">Category</label>
+                <select id="job-category" name="category" required>
+                  <option value="">Select a category</option>
+                  <option value="Engineering">Engineering</option>
+                  <option value="Design">Design</option>
+                  <option value="Data & Analytics">Data &amp; Analytics</option>
+                  <option value="Marketing">Marketing</option>
+                  <option value="Operations">Operations</option>
+                  <option value="Human Resources">Human Resources</option>
+                  <option value="Finance">Finance</option>
+                  <option value="Other">Other</option>
+                </select>
+                <p class="error-text" id="job-category-error" role="alert"></p>
+              </div>
+              <div class="field">
+                <label for="job-location">Location</label>
+                <input
+                  id="job-location"
+                  name="location"
+                  type="text"
+                  maxlength="100"
+                  placeholder="e.g. Bengaluru, India"
+                  required
+                />
+                <p class="error-text" id="job-location-error" role="alert"></p>
+              </div>
+            </div>
+
+            <div class="field-grid">
+              <div class="field">
+                <label for="job-salary">Salary range</label>
+                <input
+                  id="job-salary"
+                  name="salary"
+                  type="text"
+                  maxlength="60"
+                  placeholder="e.g. INR 8L - 12L"
+                  required
+                />
+                <p class="error-text" id="job-salary-error" role="alert"></p>
+              </div>
+              <div class="field">
+                <label for="job-experience">Experience level</label>
+                <input
+                  id="job-experience"
+                  name="experienceLevel"
+                  type="text"
+                  maxlength="50"
+                  placeholder="e.g. 0-2 years"
+                />
+                <p class="error-text" id="job-experience-error" role="alert"></p>
+              </div>
+            </div>
+
+            <div class="field-grid">
+              <div class="field">
+                <label for="job-work-mode">Work mode</label>
+                <select id="job-work-mode" name="workMode">
+                  <option value="Hybrid">Hybrid</option>
+                  <option value="Remote">Remote</option>
+                  <option value="On-site">On-site</option>
+                  <option value="Contract">Contract</option>
+                </select>
+                <p class="error-text" id="job-work-mode-error" role="alert"></p>
+              </div>
+              <div class="field">
+                <label for="job-employment-type">Employment type</label>
+                <select id="job-employment-type" name="employmentType">
+                  <option value="Full-time">Full-time</option>
+                  <option value="Part-time">Part-time</option>
+                  <option value="Contract">Contract</option>
+                  <option value="Internship">Internship</option>
+                </select>
+                <p class="error-text" id="job-employment-type-error" role="alert"></p>
+              </div>
+            </div>
+
+            <div class="field-grid">
+              <div class="field">
+                <label for="job-contact-email">Contact email</label>
+                <input
+                  id="job-contact-email"
+                  name="contactEmail"
+                  type="email"
+                  maxlength="254"
+                  placeholder="hiring@company.com"
+                  required
+                />
+                <p class="error-text" id="job-contact-email-error" role="alert"></p>
+              </div>
+              <div class="field">
+                <label for="job-contact-phone">Contact phone (optional)</label>
+                <input
+                  id="job-contact-phone"
+                  name="contactPhone"
+                  type="tel"
+                  maxlength="25"
+                  placeholder="+91 98765 43210"
+                />
+                <p class="error-text" id="job-contact-phone-error" role="alert"></p>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="job-skills">Skills (comma-separated, optional)</label>
+              <input
+                id="job-skills"
+                name="skills"
+                type="text"
+                maxlength="300"
+                placeholder="e.g. Node.js, SQL, REST APIs"
+              />
+              <p class="error-text" id="job-skills-error" role="alert"></p>
+            </div>
+
+            <div class="field">
+              <label for="job-description">Job description</label>
+              <textarea
+                id="job-description"
+                name="description"
+                rows="4"
+                maxlength="2000"
+                placeholder="Describe responsibilities, requirements, and perks (minimum 20 characters)."
+                required
+              ></textarea>
+              <p class="error-text" id="job-description-error" role="alert"></p>
+            </div>
+
+            <button type="submit" id="post-job-submit-btn" class="submit-btn">
+              Publish job
+            </button>
+          </form>
         </div>
 
         <!-- Profile View & Edit -->

@@ -28,9 +28,11 @@ const goToLoginBtn = document.getElementById('go-to-login-btn');
 
 const workspacePanel = document.getElementById('workspace-panel');
 const tabHome = document.getElementById('tab-home');
+const tabPostJob = document.getElementById('tab-post-job');
 const tabProfile = document.getElementById('tab-profile');
 const tabMessages = document.getElementById('tab-messages');
 const homeView = document.getElementById('home-view');
+const postJobView = document.getElementById('post-job-view');
 const profileView = document.getElementById('profile-view');
 const messagesView = document.getElementById('messages-view');
 
@@ -51,8 +53,14 @@ const detailJobCompany = document.getElementById('detail-job-company');
 const detailJobMeta = document.getElementById('detail-job-meta');
 const detailJobDescription = document.getElementById('detail-job-description');
 const detailJobSkills = document.getElementById('detail-job-skills');
+const detailJobContact = document.getElementById('detail-job-contact');
 const detailJobPosted = document.getElementById('detail-job-posted');
+const deleteJobBtn = document.getElementById('delete-job-btn');
 const closeJobDetailBtn = document.getElementById('close-job-detail-btn');
+
+// Post a Job elements
+const postJobForm = document.getElementById('post-job-form');
+const postJobSubmitBtn = document.getElementById('post-job-submit-btn');
 
 // Profile elements
 const profileForm = document.getElementById('profile-form');
@@ -77,11 +85,42 @@ const PROFILE_FIELDS = [
   'profile-bio',
 ];
 
+const JOB_FORM_FIELDS = [
+  'job-title',
+  'job-company',
+  'job-category',
+  'job-location',
+  'job-salary',
+  'job-experience',
+  'job-work-mode',
+  'job-employment-type',
+  'job-contact-email',
+  'job-contact-phone',
+  'job-skills',
+  'job-description',
+];
+
+const JOB_ERROR_MAP = {
+  title: 'job-title',
+  company: 'job-company',
+  category: 'job-category',
+  location: 'job-location',
+  salary: 'job-salary',
+  experienceLevel: 'job-experience',
+  workMode: 'job-work-mode',
+  employmentType: 'job-employment-type',
+  contactEmail: 'job-contact-email',
+  contactPhone: 'job-contact-phone',
+  skills: 'job-skills',
+  description: 'job-description',
+};
+
 let currentTokenExpiry = '';
 let currentUser = null;
 let editingMessageId = null;
 let selectedCategory = 'All';
 let currentQuery = '';
+let activeDetailJobId = null;
 
 function setBanner(message, type = 'error') {
   if (!message) {
@@ -114,6 +153,7 @@ function clearErrors() {
     ...REGISTER_FIELDS,
     ...LOGIN_FIELDS,
     ...PROFILE_FIELDS,
+    ...JOB_FORM_FIELDS,
     'new-message-content',
   ]) {
     setFieldError(field, '');
@@ -186,6 +226,7 @@ function switchWorkspaceTab(tab) {
   setBanner('');
   const map = {
     home: [tabHome, homeView, 'Explore available jobs, recent postings, and categories.'],
+    postJob: [tabPostJob, postJobView, 'Publish a new job listing with validated details and contact info.'],
     profile: [tabProfile, profileView, 'View and update your personal Jobora profile.'],
     messages: [tabMessages, messagesView, 'Post updates — you can only edit or delete your own messages.'],
   };
@@ -198,10 +239,21 @@ function switchWorkspaceTab(tab) {
   }
 
   const name = currentUser?.name || 'User';
-  pageTitle.textContent = tab === 'home' ? `Home Dashboard — ${name}` : `Welcome, ${name}`;
+  pageTitle.textContent =
+    tab === 'home'
+      ? `Home Dashboard — ${name}`
+      : tab === 'postJob'
+        ? 'Post a Job'
+        : `Welcome, ${name}`;
   pageSubtitle.textContent = map[tab][2];
 
   if (tab === 'home') loadDashboard();
+  if (tab === 'postJob' && currentUser) {
+    const contactEmailEl = document.getElementById('job-contact-email');
+    if (!contactEmailEl.value && currentUser.email) {
+      contactEmailEl.value = currentUser.email;
+    }
+  }
   if (tab === 'profile') loadProfile(false);
   if (tab === 'messages') loadMessages();
 }
@@ -444,6 +496,26 @@ async function openJobDetail(jobId) {
       chip.textContent = skill;
       detailJobSkills.appendChild(chip);
     }
+
+    detailJobContact.textContent = '';
+    if (job.contactEmail) {
+      const p = document.createElement('p');
+      const strong = document.createElement('strong');
+      strong.textContent = 'Contact email: ';
+      p.append(strong, document.createTextNode(job.contactEmail));
+      detailJobContact.appendChild(p);
+    }
+    if (job.contactPhone) {
+      const p = document.createElement('p');
+      const strong = document.createElement('strong');
+      strong.textContent = 'Contact phone: ';
+      p.append(strong, document.createTextNode(job.contactPhone));
+      detailJobContact.appendChild(p);
+    }
+    detailJobContact.hidden = !job.contactEmail && !job.contactPhone;
+
+    activeDetailJobId = job.id;
+    deleteJobBtn.hidden = !job.isOwner;
     detailJobPosted.textContent = `${formatRelativeTime(job.postedAt)} (${new Date(job.postedAt).toLocaleDateString()})`;
     jobDetailPanel.hidden = false;
     jobDetailPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -668,6 +740,7 @@ async function removeMessage(messageId) {
 tabLogin.addEventListener('click', () => switchAuthMode('login'));
 tabRegister.addEventListener('click', () => switchAuthMode('register'));
 tabHome.addEventListener('click', () => switchWorkspaceTab('home'));
+tabPostJob.addEventListener('click', () => switchWorkspaceTab('postJob'));
 tabProfile.addEventListener('click', () => switchWorkspaceTab('profile'));
 tabMessages.addEventListener('click', () => switchWorkspaceTab('messages'));
 
@@ -680,10 +753,91 @@ for (const field of [
   ...REGISTER_FIELDS,
   ...LOGIN_FIELDS,
   ...PROFILE_FIELDS,
+  ...JOB_FORM_FIELDS,
   'new-message-content',
 ]) {
   document.getElementById(field).addEventListener('input', () => setFieldError(field, ''));
 }
+
+deleteJobBtn.addEventListener('click', async () => {
+  if (!activeDetailJobId) return;
+  try {
+    const { response, data } = await apiFetch(`/api/jobs/${activeDetailJobId}`, {
+      method: 'DELETE',
+    });
+    if (response.status === 401) {
+      await handleUnauthorized(data);
+      return;
+    }
+    if (!response.ok) {
+      setBanner(data.error || 'Could not delete job.');
+      return;
+    }
+    activeDetailJobId = null;
+    jobDetailPanel.hidden = true;
+    setBanner('Job deleted.', 'success');
+    await loadDashboard();
+  } catch {
+    setBanner('Network error while deleting job.');
+  }
+});
+
+postJobForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  clearErrors();
+
+  const payload = {
+    title: document.getElementById('job-title').value,
+    company: document.getElementById('job-company').value,
+    category: document.getElementById('job-category').value,
+    location: document.getElementById('job-location').value,
+    salary: document.getElementById('job-salary').value,
+    experienceLevel: document.getElementById('job-experience').value,
+    workMode: document.getElementById('job-work-mode').value,
+    employmentType: document.getElementById('job-employment-type').value,
+    contactEmail: document.getElementById('job-contact-email').value,
+    contactPhone: document.getElementById('job-contact-phone').value,
+    skills: document.getElementById('job-skills').value,
+    description: document.getElementById('job-description').value,
+  };
+
+  postJobSubmitBtn.disabled = true;
+  postJobSubmitBtn.textContent = 'Publishing...';
+
+  try {
+    const { response, data } = await apiFetch('/api/jobs', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (response.status === 401) {
+      await handleUnauthorized(data);
+      return;
+    }
+    if (!response.ok) {
+      if (data.fields) {
+        for (const [key, msg] of Object.entries(data.fields)) {
+          const targetId = JOB_ERROR_MAP[key];
+          if (targetId) setFieldError(targetId, msg);
+        }
+      }
+      setBanner(data.error || 'Could not publish job.');
+      return;
+    }
+
+    postJobForm.reset();
+    selectedCategory = 'All';
+    currentQuery = '';
+    jobSearchInput.value = '';
+    switchWorkspaceTab('home');
+    setBanner(`Job "${data.job.title}" published successfully.`, 'success');
+    await openJobDetail(data.job.id);
+  } catch {
+    setBanner('Network error while publishing job.');
+  } finally {
+    postJobSubmitBtn.disabled = false;
+    postJobSubmitBtn.textContent = 'Publish job';
+  }
+});
 
 jobSearchForm.addEventListener('submit', (event) => {
   event.preventDefault();

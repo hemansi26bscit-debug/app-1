@@ -300,7 +300,148 @@ function validateMessageInput(payload) {
   return { valid: true, errors: {}, data: { content } };
 }
 
+const JOB_CATEGORIES = [
+  'Engineering',
+  'Design',
+  'Data & Analytics',
+  'Marketing',
+  'Operations',
+  'Human Resources',
+  'Finance',
+  'Other',
+];
+
+const WORK_MODES = ['Hybrid', 'Remote', 'On-site', 'Contract'];
+const EMPLOYMENT_TYPES = ['Full-time', 'Part-time', 'Contract', 'Internship'];
+
+function validateRequiredText(value, fieldLabel, minLength, maxLength) {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    return { valid: false, value: '', error: `${fieldLabel} is required.` };
+  }
+  const normalized = value.trim().replace(/\s+/g, ' ');
+  if (normalized.length < minLength) {
+    return {
+      valid: false,
+      value: normalized,
+      error: `${fieldLabel} must be at least ${minLength} characters.`,
+    };
+  }
+  if (normalized.length > maxLength) {
+    return {
+      valid: false,
+      value: normalized,
+      error: `${fieldLabel} must be ${maxLength} characters or fewer.`,
+    };
+  }
+  return { valid: true, value: normalized, error: null };
+}
+
+function validateJobPostInput(payload, defaultCompany = '') {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return {
+      valid: false,
+      errors: { form: 'Request body must be a JSON object.' },
+      data: null,
+    };
+  }
+
+  const errors = {};
+  const titleCheck = validateRequiredText(payload.title, 'Job title', 3, 100);
+  if (!titleCheck.valid) errors.title = titleCheck.error;
+
+  const rawCompany =
+    payload.company === undefined || payload.company === null || String(payload.company).trim() === ''
+      ? defaultCompany
+      : payload.company;
+  const companyCheck = validateRequiredText(rawCompany, 'Company name', 2, 100);
+  if (!companyCheck.valid) errors.company = companyCheck.error;
+
+  const rawDesc = typeof payload.description === 'string' ? payload.description.trim() : '';
+  if (!rawDesc) {
+    errors.description = 'Job description is required.';
+  } else if (rawDesc.length < 20) {
+    errors.description = 'Job description must be at least 20 characters.';
+  } else if (rawDesc.length > 2000) {
+    errors.description = 'Job description must be 2000 characters or fewer.';
+  }
+
+  const rawCategory = typeof payload.category === 'string' ? payload.category.trim() : '';
+  const matchedCategory = JOB_CATEGORIES.find(
+    (c) => c.toLowerCase() === rawCategory.toLowerCase()
+  );
+  if (!matchedCategory) {
+    errors.category = `Select a valid category (${JOB_CATEGORIES.join(', ')}).`;
+  }
+
+  const locationCheck = validateRequiredText(payload.location, 'Location', 2, 100);
+  if (!locationCheck.valid) errors.location = locationCheck.error;
+
+  const salaryInput = payload.salary ?? payload.salaryRange;
+  const salaryCheck = validateRequiredText(salaryInput, 'Salary', 2, 60);
+  if (!salaryCheck.valid) errors.salary = salaryCheck.error;
+
+  const emailCheck = validateEmail(payload.contactEmail);
+  if (!emailCheck.valid) errors.contactEmail = emailCheck.error;
+
+  let contactPhone = '';
+  if (payload.contactPhone !== undefined && payload.contactPhone !== null && String(payload.contactPhone).trim() !== '') {
+    const phoneCheck = validatePhone(payload.contactPhone);
+    if (!phoneCheck.valid) errors.contactPhone = phoneCheck.error;
+    else contactPhone = phoneCheck.value;
+  }
+
+  const rawWorkMode =
+    payload.workMode && typeof payload.workMode === 'string' ? payload.workMode.trim() : 'Hybrid';
+  const matchedWorkMode = WORK_MODES.find((m) => m.toLowerCase() === rawWorkMode.toLowerCase());
+  if (!matchedWorkMode) {
+    errors.workMode = `Select a valid work mode (${WORK_MODES.join(', ')}).`;
+  }
+
+  const rawEmploymentType =
+    payload.employmentType && typeof payload.employmentType === 'string'
+      ? payload.employmentType.trim()
+      : 'Full-time';
+  const matchedEmploymentType = EMPLOYMENT_TYPES.find(
+    (t) => t.toLowerCase() === rawEmploymentType.toLowerCase()
+  );
+  if (!matchedEmploymentType) {
+    errors.employmentType = `Select a valid employment type (${EMPLOYMENT_TYPES.join(', ')}).`;
+  }
+
+  const expCheck = validateOptionalText(payload.experienceLevel, 'Experience level', 50);
+  if (!expCheck.valid) errors.experienceLevel = expCheck.error;
+
+  const skillsCheck = validateOptionalText(payload.skills, 'Skills', 300);
+  if (!skillsCheck.valid) errors.skills = skillsCheck.error;
+
+  if (Object.keys(errors).length > 0) {
+    return { valid: false, errors, data: null };
+  }
+
+  return {
+    valid: true,
+    errors: {},
+    data: {
+      title: titleCheck.value,
+      company: companyCheck.value,
+      category: matchedCategory,
+      location: locationCheck.value,
+      workMode: matchedWorkMode,
+      employmentType: matchedEmploymentType,
+      salaryRange: salaryCheck.value,
+      experienceLevel: expCheck.provided && expCheck.value ? expCheck.value : '0-2 years',
+      description: rawDesc,
+      skills: skillsCheck.provided ? skillsCheck.value : '',
+      contactEmail: emailCheck.value,
+      contactPhone,
+    },
+  };
+}
+
 module.exports = {
+  JOB_CATEGORIES,
+  WORK_MODES,
+  EMPLOYMENT_TYPES,
   normalizeName,
   normalizeEmail,
   normalizePhone,
@@ -312,4 +453,5 @@ module.exports = {
   validateLoginInput,
   validateProfileUpdateInput,
   validateMessageInput,
+  validateJobPostInput,
 };

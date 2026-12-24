@@ -85,7 +85,9 @@ Lists profile messages with an `isOwner` flag, creates new messages (`1–500` c
 Header: `Authorization: Bearer <jwt>`.
 - `GET /api/dashboard?category=...&q=...`: returns summary counts (`totalJobs`, `recentJobsCount`, `categoriesCount`, `matchingJobsCount`), category counts, 4 most recent jobs, and filtered available jobs.
 - `GET /api/jobs?category=...&q=...`: lists available jobs filtered safely via parameterized `LIKE` search and category.
-- `GET /api/jobs/:id`: returns full job details (`400` on invalid ID, `404` if not found).
+- `GET /api/jobs/:id`: returns full job details including `contactEmail`, `contactPhone`, and `isOwner` (`400` on invalid ID, `404` if not found).
+- `POST /api/jobs`: creates a validated job listing (`title`, `company`, `category`, `location`, `salary`, `description`, `contactEmail`, optional `contactPhone`, `workMode`, `employmentType`, `experienceLevel`, `skills`). Returns `409 Conflict` on duplicate `(title, company)`.
+- `DELETE /api/jobs/:id`: strictly enforced ownership — returns `403 Forbidden` unless the authenticated user posted the job.
 
 ## Security Controls
 

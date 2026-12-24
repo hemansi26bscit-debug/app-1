@@ -58,6 +58,9 @@ function openDatabase(dbPath) {
       experience_level TEXT NOT NULL,
       description TEXT NOT NULL,
       skills TEXT NOT NULL,
+      contact_email TEXT NOT NULL DEFAULT '',
+      contact_phone TEXT NOT NULL DEFAULT '',
+      posted_by_user_id INTEGER,
       posted_at TEXT NOT NULL,
       is_active INTEGER NOT NULL DEFAULT 1,
       UNIQUE(title, company)
@@ -66,6 +69,20 @@ function openDatabase(dbPath) {
     CREATE INDEX IF NOT EXISTS idx_jobs_category ON jobs(category);
     CREATE INDEX IF NOT EXISTS idx_jobs_posted_at ON jobs(posted_at);
   `);
+
+  // Safe migration for databases created before contact/owner columns were added.
+  const existingJobColumns = new Set(
+    db.prepare('PRAGMA table_info(jobs)').all().map((col) => col.name)
+  );
+  for (const [colName, colDef] of [
+    ['contact_email', "TEXT NOT NULL DEFAULT ''"],
+    ['contact_phone', "TEXT NOT NULL DEFAULT ''"],
+    ['posted_by_user_id', 'INTEGER'],
+  ]) {
+    if (!existingJobColumns.has(colName)) {
+      db.exec(`ALTER TABLE jobs ADD COLUMN ${colName} ${colDef};`);
+    }
+  }
 
   seedInitialJobs(db);
 
@@ -238,13 +255,14 @@ function seedInitialJobs(db) {
     INSERT OR IGNORE INTO jobs (
       title, company, category, location, work_mode,
       employment_type, salary_range, experience_level,
-      description, skills, posted_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      description, skills, contact_email, contact_phone, posted_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   const nowMs = Date.now();
   for (const job of INITIAL_JOBS) {
     const postedAt = new Date(nowMs - job.hoursAgo * 60 * 60 * 1000).toISOString();
+    const slug = job.company.toLowerCase().replace(/[^a-z0-9]+/g, '');
     insertStmt.run(
       job.title,
       job.company,
@@ -256,6 +274,8 @@ function seedInitialJobs(db) {
       job.experience_level,
       job.description,
       job.skills,
+      job.contact_email || `careers@${slug}.example`,
+      job.contact_phone || '',
       postedAt
     );
   }
