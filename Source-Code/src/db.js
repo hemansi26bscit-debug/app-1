@@ -62,6 +62,7 @@ function openDatabase(dbPath) {
       contact_phone TEXT NOT NULL DEFAULT '',
       posted_by_user_id INTEGER,
       posted_at TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'Open',
       is_active INTEGER NOT NULL DEFAULT 1,
       UNIQUE(title, company)
     );
@@ -108,6 +109,7 @@ function openDatabase(dbPath) {
     ['contact_email', "TEXT NOT NULL DEFAULT ''"],
     ['contact_phone', "TEXT NOT NULL DEFAULT ''"],
     ['posted_by_user_id', 'INTEGER'],
+    ['status', "TEXT NOT NULL DEFAULT 'Open'"],
   ]) {
     if (!existingJobColumns.has(colName)) {
       db.exec(`ALTER TABLE jobs ADD COLUMN ${colName} ${colDef};`);

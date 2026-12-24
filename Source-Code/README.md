@@ -87,8 +87,9 @@ Header: `Authorization: Bearer <jwt>`.
 - `GET /api/jobs?category=...&location=...&q=...`: lists available jobs filtered safely via parameterized search, category, and location filters, along with `categories` and `locations` counts.
 - `GET /api/jobs/:id`: returns full job details including `poster`, `contactEmail`, `contactPhone`, `applicationsCount`, `hasApplied`, and `isOwner` (`400` on invalid ID, `404` if not found).
 - `POST /api/jobs`: creates a validated job listing (`title`, `company`, `category`, `location`, `salary`, `description`, `contactEmail`, optional `contactPhone`, `workMode`, `employmentType`, `experienceLevel`, `skills`). Returns `409 Conflict` on duplicate `(title, company)`.
-- `GET /api/my-jobs`: returns only jobs posted by the authenticated user (including closed listings and `applicationsCount`).
-- `PUT / PATCH /api/jobs/:id`: edits a job post or toggles `isActive` (Open/Closed). Strictly owner-only (`403` for non-owners or seeded jobs; `409` on duplicate `(title, company)`).
+- `GET /api/my-jobs`: returns only jobs posted by the authenticated user (including closed/assigned/completed listings, `applicationsCount`, and `statusCounts`).
+- `PUT / PATCH /api/jobs/:id`: edits a job post or updates `status`/`isActive`. Strictly owner-only (`403` for non-owners or seeded jobs; `409` on duplicate `(title, company)`).
+- `PATCH / PUT /api/jobs/:id/status`: validates and updates job status (`Open`, `Assigned`, `Completed`). `Assigned` and `Completed` remove the job from public listings and block new applications; `Completed` is terminal (cannot transition back to `Open` or `Assigned`).
 - `DELETE /api/jobs/:id`: strictly enforced ownership — returns `403 Forbidden` unless the authenticated user posted the job.
 - `POST /api/jobs/:id/apply`: submits a job application with optional `coverNote` (<= 1000 chars). Prevents applying to own job (`400`) and duplicate applications (`409`).
 - `GET /api/jobs/:id/applications`: lists applicants for a job (poster only, `403` for non-owners).

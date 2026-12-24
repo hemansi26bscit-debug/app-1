@@ -340,7 +340,10 @@
               <h2 id="detail-job-title" class="detail-title">Job title</h2>
               <p class="job-company" id="detail-job-company"></p>
             </div>
-            <span class="job-badge" id="detail-job-category"></span>
+            <div class="detail-badges">
+              <span class="job-badge" id="detail-job-category"></span>
+              <span class="status-pill open" id="detail-job-status">Open</span>
+            </div>
           </div>
 
           <div class="stats-grid detail-highlights">
@@ -409,8 +412,9 @@
             <h2>My posted jobs</h2>
             <span class="result-count" id="my-jobs-count"></span>
           </div>
+          <div id="my-jobs-stats" class="categories-bar" style="margin-bottom: 12px;"></div>
           <p class="hint-text ownership-note">
-            View, edit, close/reopen, manage applicants, or delete jobs you posted.
+            View, edit, update job status (Open, Assigned, Completed), manage applicants, or delete jobs you posted.
           </p>
 
           <form id="edit-job-form" class="detail-card" hidden novalidate>

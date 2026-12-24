@@ -1,7 +1,9 @@
 'use strict';
 
 const {
+  JOB_STATUS_TRANSITIONS,
   validateJobPostInput,
+  validateJobStatusInput,
   validateJobApplicationInput,
   validateApplicationStatusInput,
 } = require('./validation');
@@ -54,6 +56,7 @@ function mapJob(row, viewerUserId = null) {
     poster,
     applicationsCount: Number(row.applications_count ?? 0),
     hasApplied: Boolean(row.has_applied),
+    status: row.status || 'Open',
     isActive: row.is_active === undefined ? true : Boolean(row.is_active),
     isOwner,
     postedAt: row.posted_at,
@@ -98,7 +101,7 @@ function createJobService(db) {
   `);
 
   const findRawJobByIdStmt = db.prepare(`
-    SELECT id, title, company, posted_by_user_id, is_active
+    SELECT id, title, company, posted_by_user_id, status, is_active
     FROM jobs
     WHERE id = ?
     LIMIT 1
@@ -143,6 +146,14 @@ function createJobService(db) {
         skills = ?,
         contact_email = ?,
         contact_phone = ?,
+        status = ?,
+        is_active = ?
+    WHERE id = ? AND posted_by_user_id = ?
+  `);
+
+  const updateJobStatusStmt = db.prepare(`
+    UPDATE jobs
+    SET status = ?,
         is_active = ?
     WHERE id = ? AND posted_by_user_id = ?
   `);
@@ -295,7 +306,62 @@ function createJobService(db) {
   }
 
   function listMyJobs(authUserId) {
-    return listJobsByOwnerStmt.all(Number(authUserId)).map((row) => mapJob(row, authUserId));
+    const jobs = listJobsByOwnerStmt.all(Number(authUserId)).map((row) => mapJob(row, authUserId));
+    const statusCounts = { total: jobs.length, Open: 0, Assigned: 0, Completed: 0 };
+    for (const job of jobs) {
+      if (statusCounts[job.status] !== undefined) statusCounts[job.status] += 1;
+    }
+    return { jobs, statusCounts };
+  }
+
+  function updateJobStatus(authUserId, jobId, payload) {
+    const id = Number(jobId);
+    if (!Number.isInteger(id) || id <= 0) {
+      return { ok: false, status: 400, error: 'Invalid job ID.' };
+    }
+
+    const existing = findRawJobByIdStmt.get(id);
+    if (!existing) {
+      return { ok: false, status: 404, error: 'Job not found.' };
+    }
+
+    if (
+      existing.posted_by_user_id === null ||
+      Number(existing.posted_by_user_id) !== Number(authUserId)
+    ) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'You can only update the status of jobs that you posted.',
+      };
+    }
+
+    const validation = validateJobStatusInput(payload);
+    if (!validation.valid) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Validation failed.',
+        fields: validation.errors,
+      };
+    }
+
+    const currentStatus = existing.status || 'Open';
+    const nextStatus = validation.data.status;
+    const allowedNext = JOB_STATUS_TRANSITIONS[currentStatus] || ['Open', 'Assigned', 'Completed'];
+
+    if (!allowedNext.includes(nextStatus)) {
+      return {
+        ok: false,
+        status: 400,
+        error: `Cannot change job status from "${currentStatus}" to "${nextStatus}".`,
+      };
+    }
+
+    const nextIsActive = nextStatus === 'Open' ? 1 : 0;
+    updateJobStatusStmt.run(nextStatus, nextIsActive, id, Number(authUserId));
+    const updated = findAnyJobByIdStmt.get(Number(authUserId), id);
+    return { ok: true, status: 200, job: mapJob(updated, authUserId) };
   }
 
   function updateJob(authUserId, jobId, payload) {
@@ -365,14 +431,44 @@ function createJobService(db) {
       };
     }
 
+    const currentStatus = existing.status || 'Open';
+    let nextStatus = currentStatus;
     let nextIsActive = existing.is_active ? 1 : 0;
-    if (payload.isActive !== undefined) {
+
+    if (payload.status !== undefined) {
+      const statusCheck = validateJobStatusInput({ status: payload.status });
+      if (!statusCheck.valid) {
+        return {
+          ok: false,
+          status: 400,
+          error: 'Validation failed.',
+          fields: statusCheck.errors,
+        };
+      }
+      const allowedNext = JOB_STATUS_TRANSITIONS[currentStatus] || ['Open', 'Assigned', 'Completed'];
+      if (!allowedNext.includes(statusCheck.data.status)) {
+        return {
+          ok: false,
+          status: 400,
+          error: `Cannot change job status from "${currentStatus}" to "${statusCheck.data.status}".`,
+        };
+      }
+      nextStatus = statusCheck.data.status;
+      nextIsActive = nextStatus === 'Open' ? 1 : 0;
+    } else if (payload.isActive !== undefined) {
       if (typeof payload.isActive !== 'boolean') {
         return {
           ok: false,
           status: 400,
           error: 'Validation failed.',
           fields: { isActive: 'isActive must be a boolean.' },
+        };
+      }
+      if (currentStatus === 'Completed' && payload.isActive) {
+        return {
+          ok: false,
+          status: 400,
+          error: 'Cannot reopen a Completed job.',
         };
       }
       nextIsActive = payload.isActive ? 1 : 0;
@@ -393,6 +489,7 @@ function createJobService(db) {
         data.skills,
         data.contactEmail,
         data.contactPhone,
+        nextStatus,
         nextIsActive,
         id,
         Number(authUserId)
@@ -423,11 +520,15 @@ function createJobService(db) {
     if (!jobRow) {
       return { ok: false, status: 404, error: 'Job not found.' };
     }
-    if (!jobRow.is_active) {
+    if (!jobRow.is_active || (jobRow.status && jobRow.status !== 'Open')) {
+      const reason =
+        jobRow.status && jobRow.status !== 'Open'
+          ? `This job is ${jobRow.status} and no longer accepting applications.`
+          : 'This job listing is closed and no longer accepting applications.';
       return {
         ok: false,
         status: 400,
-        error: 'This job listing is closed and no longer accepting applications.',
+        error: reason,
       };
     }
 
@@ -807,6 +908,7 @@ function createJobService(db) {
     getJobById,
     createJob,
     updateJob,
+    updateJobStatus,
     deleteJob,
     applyToJob,
     listUserApplications,

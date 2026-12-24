@@ -507,10 +507,40 @@ function validateApplicationStatusInput(payload) {
   return { valid: true, errors: {}, data };
 }
 
+const JOB_STATUSES = ['Open', 'Assigned', 'Completed'];
+
+const JOB_STATUS_TRANSITIONS = {
+  Open: ['Open', 'Assigned', 'Completed'],
+  Assigned: ['Open', 'Assigned', 'Completed'],
+  Completed: ['Completed'],
+};
+
+function validateJobStatusInput(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return {
+      valid: false,
+      errors: { form: 'Request body must be a JSON object.' },
+      data: null,
+    };
+  }
+  const rawStatus = typeof payload.status === 'string' ? payload.status.trim() : '';
+  const matched = JOB_STATUSES.find((s) => s.toLowerCase() === rawStatus.toLowerCase());
+  if (!matched) {
+    return {
+      valid: false,
+      errors: { status: `Select a valid job status (${JOB_STATUSES.join(', ')}).` },
+      data: null,
+    };
+  }
+  return { valid: true, errors: {}, data: { status: matched } };
+}
+
 module.exports = {
   JOB_CATEGORIES,
   WORK_MODES,
   EMPLOYMENT_TYPES,
+  JOB_STATUSES,
+  JOB_STATUS_TRANSITIONS,
   APPLICATION_STATUSES,
   normalizeName,
   normalizeEmail,
@@ -524,6 +554,7 @@ module.exports = {
   validateProfileUpdateInput,
   validateMessageInput,
   validateJobPostInput,
+  validateJobStatusInput,
   validateJobApplicationInput,
   validateApplicationStatusInput,
 };

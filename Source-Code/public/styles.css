@@ -795,17 +795,37 @@ select[aria-invalid="true"] {
 
 .status-pill.shortlisted,
 .status-pill.interview,
-.status-pill.accepted {
+.status-pill.accepted,
+.status-pill.open {
   color: var(--success);
   background: var(--success-bg);
   border-color: var(--success-border);
 }
 
+.status-pill.assigned {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
 .status-pill.rejected,
-.status-pill.withdrawn {
+.status-pill.withdrawn,
+.status-pill.completed {
   color: var(--danger);
   background: var(--danger-bg);
   border-color: var(--danger-border);
+}
+
+.detail-badges {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.job-status-select {
+  width: auto;
+  padding: 5px 10px;
+  font-size: 0.82rem;
 }
 
 .applicant-row {

@@ -490,7 +490,39 @@ function createApp(overrides = {}) {
       const auth = authenticateRequest(req, res);
       if (!auth) return;
 
-      sendJson(res, 200, { jobs: jobService.listMyJobs(auth.user.id) });
+      const result = jobService.listMyJobs(auth.user.id);
+      sendJson(res, 200, result);
+      return;
+    }
+
+    const jobStatusMatch = url.pathname.match(/^\/api\/jobs\/([^/]+)\/status$/);
+    if (jobStatusMatch) {
+      if (!['PATCH', 'PUT'].includes(req.method)) {
+        res.setHeader('Allow', 'PATCH, PUT');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      let body;
+      try {
+        body = await readJsonBody(req, config.maxBodyBytes);
+      } catch (err) {
+        if (err.statusCode === 413) res.setHeader('Connection', 'close');
+        sendJson(res, err.statusCode || 400, { error: err.message });
+        return;
+      }
+
+      const result = jobService.updateJobStatus(auth.user.id, jobStatusMatch[1], body);
+      sendJson(
+        res,
+        result.status,
+        result.ok
+          ? { message: 'Job status updated.', job: result.job }
+          : { error: result.error, fields: result.fields }
+      );
       return;
     }
 

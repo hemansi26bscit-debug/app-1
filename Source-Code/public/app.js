@@ -62,6 +62,7 @@ const jobLocationFilter = document.getElementById('job-location-filter');
 const detailJobTitle = document.getElementById('detail-job-title');
 const detailJobCompany = document.getElementById('detail-job-company');
 const detailJobCategory = document.getElementById('detail-job-category');
+const detailJobStatus = document.getElementById('detail-job-status');
 const detailJobSalary = document.getElementById('detail-job-salary');
 const detailJobLocation = document.getElementById('detail-job-location');
 const detailJobAppCount = document.getElementById('detail-job-app-count');
@@ -85,6 +86,7 @@ const jobApplicantsList = document.getElementById('job-applicants-list');
 
 // My Jobs elements
 const myJobsCount = document.getElementById('my-jobs-count');
+const myJobsStats = document.getElementById('my-jobs-stats');
 const myJobsList = document.getElementById('my-jobs-list');
 const editJobForm = document.getElementById('edit-job-form');
 const cancelEditJobBtn = document.getElementById('cancel-edit-job-btn');
@@ -153,6 +155,8 @@ const JOB_ERROR_MAP = {
   skills: 'job-skills',
   description: 'job-description',
 };
+const JOB_STATUS_OPTIONS = ['Open', 'Assigned', 'Completed'];
+
 const EMPLOYER_STATUS_OPTIONS = [
   'Submitted',
   'Under Review',
@@ -609,6 +613,9 @@ function populateJobDetail(job) {
   detailJobTitle.textContent = job.title;
   detailJobCompany.textContent = job.company;
   detailJobCategory.textContent = job.category;
+  const currentJobStatus = job.status || 'Open';
+  detailJobStatus.textContent = currentJobStatus;
+  detailJobStatus.className = `status-pill ${statusClassName(currentJobStatus)}`;
   detailJobSalary.textContent = job.salaryRange;
   detailJobLocation.textContent = job.location;
   detailJobAppCount.textContent = String(job.applicationsCount ?? 0);
@@ -675,10 +682,17 @@ function populateJobDetail(job) {
   applyForm.hidden = true;
 
   if (job.isOwner) {
+    applyOwnerNote.textContent =
+      currentJobStatus === 'Completed'
+        ? 'This job is marked Completed (status locked). Review applicants below.'
+        : `You posted this job (status: ${currentJobStatus}). Review applicants below.`;
     applyOwnerNote.hidden = false;
   } else if (job.hasApplied) {
     applyStatusBox.textContent = 'You have already applied for this job. Track its status in Applications.';
     applyStatusBox.hidden = false;
+  } else if (currentJobStatus !== 'Open' || !job.isActive) {
+    applyOwnerNote.textContent = `This job is ${currentJobStatus} and no longer accepting applications.`;
+    applyOwnerNote.hidden = false;
   } else {
     applyForm.hidden = false;
   }
@@ -874,8 +888,21 @@ async function loadMyJobs() {
     }
 
     const jobs = data.jobs || [];
+    const jobCounts = data.statusCounts || { total: jobs.length, Open: 0, Assigned: 0, Completed: 0 };
     cachedMyJobs = jobs;
     myJobsCount.textContent = `${jobs.length} posted`;
+    myJobsStats.textContent = '';
+    for (const [label, val] of [
+      ['Total', jobCounts.total || 0],
+      ['Open', jobCounts.Open || 0],
+      ['Assigned', jobCounts.Assigned || 0],
+      ['Completed', jobCounts.Completed || 0],
+    ]) {
+      const chip = document.createElement('span');
+      chip.className = 'job-badge';
+      chip.textContent = `${label}: ${val}`;
+      myJobsStats.appendChild(chip);
+    }
     myJobsList.textContent = '';
 
     renderPosterJobFilter(jobs);
@@ -905,9 +932,10 @@ async function loadMyJobs() {
       company.textContent = `${job.company} · ${job.category}`;
       titleWrap.append(title, company);
 
+      const jobStatus = job.status || 'Open';
       const statusPill = document.createElement('span');
-      statusPill.className = `status-pill ${job.isActive ? 'accepted' : 'rejected'}`;
-      statusPill.textContent = job.isActive ? 'Open' : 'Closed';
+      statusPill.className = `status-pill ${statusClassName(jobStatus)}`;
+      statusPill.textContent = job.isActive || jobStatus !== 'Open' ? jobStatus : 'Paused';
       top.append(titleWrap, statusPill);
 
       const meta = document.createElement('div');
@@ -938,25 +966,43 @@ async function loadMyJobs() {
       editBtn.textContent = 'Edit';
       editBtn.addEventListener('click', () => openEditJobForm(job));
 
-      const toggleBtn = document.createElement('button');
-      toggleBtn.type = 'button';
-      toggleBtn.className = 'action-btn';
-      toggleBtn.textContent = job.isActive ? 'Close listing' : 'Reopen listing';
-      toggleBtn.addEventListener('click', async () => {
-        const res = await apiFetch(`/api/jobs/${job.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ isActive: !job.isActive }),
-        });
-        if (!res.response.ok) {
-          setBanner(res.data.error || 'Could not update listing status.');
-          return;
+      if (jobStatus !== 'Completed') {
+        const statusSelect = document.createElement('select');
+        statusSelect.className = 'job-status-select';
+        statusSelect.setAttribute('aria-label', `Status for ${job.title}`);
+        for (const st of JOB_STATUS_OPTIONS) {
+          const opt = document.createElement('option');
+          opt.value = st;
+          opt.textContent = st;
+          statusSelect.appendChild(opt);
         }
-        setBanner(
-          res.data.job.isActive ? 'Job listing reopened.' : 'Job listing closed.',
-          'success'
-        );
-        await loadMyJobs();
-      });
+        statusSelect.value = jobStatus;
+
+        const saveStatusBtn = document.createElement('button');
+        saveStatusBtn.type = 'button';
+        saveStatusBtn.className = 'action-btn';
+        saveStatusBtn.textContent = 'Update status';
+        saveStatusBtn.addEventListener('click', async () => {
+          const res = await apiFetch(`/api/jobs/${job.id}/status`, {
+            method: 'PATCH',
+            body: JSON.stringify({ status: statusSelect.value }),
+          });
+          if (!res.response.ok) {
+            setBanner(res.data.fields?.status || res.data.error || 'Could not update job status.');
+            statusSelect.value = jobStatus;
+            return;
+          }
+          setBanner(`Job status updated to ${res.data.job.status}.`, 'success');
+          await loadMyJobs();
+        });
+
+        actions.append(viewBtn, editBtn, statusSelect, saveStatusBtn);
+      } else {
+        const locked = document.createElement('span');
+        locked.className = 'hint-text';
+        locked.textContent = 'Completed (locked)';
+        actions.append(viewBtn, editBtn, locked);
+      }
 
       const deleteBtn = document.createElement('button');
       deleteBtn.type = 'button';
@@ -976,7 +1022,7 @@ async function loadMyJobs() {
         await loadMyJobs();
       });
 
-      actions.append(viewBtn, editBtn, toggleBtn, deleteBtn);
+      actions.append(deleteBtn);
       card.append(top, meta, actions);
       myJobsList.appendChild(card);
     }
