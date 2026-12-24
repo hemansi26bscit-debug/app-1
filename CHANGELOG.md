@@ -4,6 +4,26 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [359309a] - 2026-12-24 14:54:00 IST
+
+- **Progression**: `bca249d` --> `2a220ad` --> `359309a`
+- **Old Commit Hash**: `bca249d` (changelog commit: `2a220ad`)
+- **New Commit Hash**: `359309a`
+- **Timestamp (IST)**: `2026-12-24 14:54:00 IST`
+- **Commit Message**: `feat(messaging): add private poster-applicant conversations with privacy controls`
+
+### Progression Summary
+Added `conversations` and `direct_messages` SQLite tables and `Source-Code/src/messagingService.js` restricting private communication strictly to the job poster and applicant of an application (`403` for unrelated third parties).
+Enforced privacy controls (no `email`/`phone`/`password_hash` leaked in conversation responses; `DIRECT_MESSAGE` alerts omit raw message text) and sender-only deletion (`DELETE /api/direct-messages/:id`).
+Added the **Private job conversations** UI inside **Messages**, one-click **Message poster** / **Message applicant** buttons, `messaging.test.js`, and verified all 103 `node:test` cases pass in 2.67 s.
+
+### Keylogger Report
+Latest local log file is `setup/keylogger/Windows/logs/2026-12-24__14-13-27.log` (3592 bytes, last modified `2026-12-24 14:53:17 IST`).
+It grew by 1437 bytes since the previous commit checkpoint (`bca249d`, 2155 bytes).
+Raw keylog contents were not parsed automatically because `python` is unavailable on this machine.
+
+---
+
 ## [bca249d] - 2026-12-24 14:41:00 IST
 
 - **Progression**: `9593fe6` --> `ece3fa0` --> `bca249d`
