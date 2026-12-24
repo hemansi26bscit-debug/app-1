@@ -54,6 +54,7 @@ function mapJob(row, viewerUserId = null) {
     poster,
     applicationsCount: Number(row.applications_count ?? 0),
     hasApplied: Boolean(row.has_applied),
+    isActive: row.is_active === undefined ? true : Boolean(row.is_active),
     isOwner,
     postedAt: row.posted_at,
   };
@@ -97,10 +98,53 @@ function createJobService(db) {
   `);
 
   const findRawJobByIdStmt = db.prepare(`
-    SELECT id, title, company, posted_by_user_id
+    SELECT id, title, company, posted_by_user_id, is_active
     FROM jobs
-    WHERE id = ? AND is_active = 1
+    WHERE id = ?
     LIMIT 1
+  `);
+
+  const findAnyJobByIdStmt = db.prepare(`
+    SELECT j.*,
+           u.full_name AS poster_name,
+           u.headline AS poster_headline,
+           (SELECT COUNT(*) FROM job_applications a WHERE a.job_id = j.id) AS applications_count,
+           EXISTS(SELECT 1 FROM job_applications a WHERE a.job_id = j.id AND a.user_id = ?) AS has_applied
+    FROM jobs j
+    LEFT JOIN users u ON u.id = j.posted_by_user_id
+    WHERE j.id = ?
+    LIMIT 1
+  `);
+
+  const listJobsByOwnerStmt = db.prepare(`
+    SELECT j.*,
+           u.full_name AS poster_name,
+           u.headline AS poster_headline,
+           (SELECT COUNT(*) FROM job_applications a WHERE a.job_id = j.id) AS applications_count,
+           0 AS has_applied
+    FROM jobs j
+    LEFT JOIN users u ON u.id = j.posted_by_user_id
+    WHERE j.posted_by_user_id = ?
+    ORDER BY j.posted_at DESC, j.id DESC
+    LIMIT 100
+  `);
+
+  const updateJobStmt = db.prepare(`
+    UPDATE jobs
+    SET title = ?,
+        company = ?,
+        category = ?,
+        location = ?,
+        work_mode = ?,
+        employment_type = ?,
+        salary_range = ?,
+        experience_level = ?,
+        description = ?,
+        skills = ?,
+        contact_email = ?,
+        contact_phone = ?,
+        is_active = ?
+    WHERE id = ? AND posted_by_user_id = ?
   `);
 
   const findApplicationStmt = db.prepare(`
@@ -234,11 +278,137 @@ function createJobService(db) {
       return { ok: false, status: 400, error: 'Invalid job ID.' };
     }
     const viewerParam = viewerUserId === null ? -1 : Number(viewerUserId);
-    const row = findJobByIdStmt.get(viewerParam, id);
+    const row = findAnyJobByIdStmt.get(viewerParam, id);
     if (!row) {
       return { ok: false, status: 404, error: 'Job not found.' };
     }
+    const isOwner =
+      viewerUserId !== null &&
+      row.posted_by_user_id !== null &&
+      Number(row.posted_by_user_id) === Number(viewerUserId);
+    if (!row.is_active && !isOwner) {
+      return { ok: false, status: 404, error: 'Job not found.' };
+    }
     return { ok: true, status: 200, job: mapJob(row, viewerUserId) };
+  }
+
+  function listMyJobs(authUserId) {
+    return listJobsByOwnerStmt.all(Number(authUserId)).map((row) => mapJob(row, authUserId));
+  }
+
+  function updateJob(authUserId, jobId, payload) {
+    const id = Number(jobId);
+    if (!Number.isInteger(id) || id <= 0) {
+      return { ok: false, status: 400, error: 'Invalid job ID.' };
+    }
+
+    const existing = findAnyJobByIdStmt.get(Number(authUserId), id);
+    if (!existing) {
+      return { ok: false, status: 404, error: 'Job not found.' };
+    }
+
+    if (
+      existing.posted_by_user_id === null ||
+      Number(existing.posted_by_user_id) !== Number(authUserId)
+    ) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'You can only edit jobs that you posted.',
+      };
+    }
+
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Request body must be a JSON object.',
+        fields: { form: 'Request body must be a JSON object.' },
+      };
+    }
+
+    const merged = {
+      title: payload.title !== undefined ? payload.title : existing.title,
+      company: payload.company !== undefined ? payload.company : existing.company,
+      category: payload.category !== undefined ? payload.category : existing.category,
+      location: payload.location !== undefined ? payload.location : existing.location,
+      workMode: payload.workMode !== undefined ? payload.workMode : existing.work_mode,
+      employmentType:
+        payload.employmentType !== undefined ? payload.employmentType : existing.employment_type,
+      salary:
+        payload.salary !== undefined
+          ? payload.salary
+          : payload.salaryRange !== undefined
+            ? payload.salaryRange
+            : existing.salary_range,
+      experienceLevel:
+        payload.experienceLevel !== undefined
+          ? payload.experienceLevel
+          : existing.experience_level,
+      description: payload.description !== undefined ? payload.description : existing.description,
+      skills: payload.skills !== undefined ? payload.skills : existing.skills,
+      contactEmail:
+        payload.contactEmail !== undefined ? payload.contactEmail : existing.contact_email,
+      contactPhone:
+        payload.contactPhone !== undefined ? payload.contactPhone : existing.contact_phone,
+    };
+
+    const validation = validateJobPostInput(merged, existing.company);
+    if (!validation.valid) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Validation failed.',
+        fields: validation.errors,
+      };
+    }
+
+    let nextIsActive = existing.is_active ? 1 : 0;
+    if (payload.isActive !== undefined) {
+      if (typeof payload.isActive !== 'boolean') {
+        return {
+          ok: false,
+          status: 400,
+          error: 'Validation failed.',
+          fields: { isActive: 'isActive must be a boolean.' },
+        };
+      }
+      nextIsActive = payload.isActive ? 1 : 0;
+    }
+
+    const data = validation.data;
+    try {
+      updateJobStmt.run(
+        data.title,
+        data.company,
+        data.category,
+        data.location,
+        data.workMode,
+        data.employmentType,
+        data.salaryRange,
+        data.experienceLevel,
+        data.description,
+        data.skills,
+        data.contactEmail,
+        data.contactPhone,
+        nextIsActive,
+        id,
+        Number(authUserId)
+      );
+      const updated = findAnyJobByIdStmt.get(Number(authUserId), id);
+      return { ok: true, status: 200, job: mapJob(updated, authUserId) };
+    } catch (err) {
+      const msg = String(err && err.message ? err.message : '');
+      if (msg.includes('UNIQUE constraint failed')) {
+        return {
+          ok: false,
+          status: 409,
+          error: 'A job with this title and company already exists.',
+          fields: { title: 'A job with this title and company already exists.' },
+        };
+      }
+      throw err;
+    }
   }
 
   function applyToJob(authUserId, jobId, payload) {
@@ -250,6 +420,13 @@ function createJobService(db) {
     const jobRow = findRawJobByIdStmt.get(id);
     if (!jobRow) {
       return { ok: false, status: 404, error: 'Job not found.' };
+    }
+    if (!jobRow.is_active) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'This job listing is closed and no longer accepting applications.',
+      };
     }
 
     if (
@@ -525,9 +702,11 @@ function createJobService(db) {
     listCategories,
     listLocations,
     listJobs,
+    listMyJobs,
     listRecentJobs,
     getJobById,
     createJob,
+    updateJob,
     deleteJob,
     applyToJob,
     listUserApplications,

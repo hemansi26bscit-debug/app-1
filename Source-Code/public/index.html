@@ -192,7 +192,7 @@
 
       <!-- Authenticated Workspace (Home Dashboard, Profile & Messages) -->
       <section id="workspace-panel" hidden>
-        <nav class="tabs tabs-6" role="tablist" aria-label="Main navigation">
+        <nav class="tabs tabs-7" role="tablist" aria-label="Main navigation">
           <button
             type="button"
             id="tab-home"
@@ -222,6 +222,16 @@
             aria-controls="post-job-view"
           >
             Post a Job
+          </button>
+          <button
+            type="button"
+            id="tab-my-jobs"
+            class="tab-btn"
+            role="tab"
+            aria-selected="false"
+            aria-controls="my-jobs-view"
+          >
+            My Jobs
           </button>
           <button
             type="button"
@@ -392,6 +402,115 @@
             <div id="job-applicants-list" class="messages-list"></div>
           </div>
         </section>
+
+        <!-- My Jobs View (Poster Management: View, Edit, Close/Reopen, Delete) -->
+        <div id="my-jobs-view" hidden role="tabpanel" aria-labelledby="tab-my-jobs">
+          <div class="section-header">
+            <h2>My posted jobs</h2>
+            <span class="result-count" id="my-jobs-count"></span>
+          </div>
+          <p class="hint-text ownership-note">
+            View, edit, close/reopen, manage applicants, or delete jobs you posted.
+          </p>
+
+          <form id="edit-job-form" class="detail-card" hidden novalidate>
+            <div class="section-header">
+              <h3>Edit job post</h3>
+              <button type="button" id="cancel-edit-job-btn" class="inline-btn">Cancel</button>
+            </div>
+            <div class="field-grid">
+              <div class="field">
+                <label for="edit-job-title">Job title</label>
+                <input id="edit-job-title" type="text" maxlength="100" required />
+                <p class="error-text" id="edit-job-title-error" role="alert"></p>
+              </div>
+              <div class="field">
+                <label for="edit-job-company">Company name</label>
+                <input id="edit-job-company" type="text" maxlength="100" required />
+                <p class="error-text" id="edit-job-company-error" role="alert"></p>
+              </div>
+            </div>
+            <div class="field-grid">
+              <div class="field">
+                <label for="edit-job-category">Category</label>
+                <select id="edit-job-category" required>
+                  <option value="Engineering">Engineering</option>
+                  <option value="Design">Design</option>
+                  <option value="Data & Analytics">Data &amp; Analytics</option>
+                  <option value="Marketing">Marketing</option>
+                  <option value="Operations">Operations</option>
+                  <option value="Human Resources">Human Resources</option>
+                  <option value="Finance">Finance</option>
+                  <option value="Other">Other</option>
+                </select>
+                <p class="error-text" id="edit-job-category-error" role="alert"></p>
+              </div>
+              <div class="field">
+                <label for="edit-job-location">Location</label>
+                <input id="edit-job-location" type="text" maxlength="100" required />
+                <p class="error-text" id="edit-job-location-error" role="alert"></p>
+              </div>
+            </div>
+            <div class="field-grid">
+              <div class="field">
+                <label for="edit-job-salary">Salary range</label>
+                <input id="edit-job-salary" type="text" maxlength="60" required />
+                <p class="error-text" id="edit-job-salary-error" role="alert"></p>
+              </div>
+              <div class="field">
+                <label for="edit-job-experience">Experience level</label>
+                <input id="edit-job-experience" type="text" maxlength="50" />
+                <p class="error-text" id="edit-job-experience-error" role="alert"></p>
+              </div>
+            </div>
+            <div class="field-grid">
+              <div class="field">
+                <label for="edit-job-work-mode">Work mode</label>
+                <select id="edit-job-work-mode">
+                  <option value="Hybrid">Hybrid</option>
+                  <option value="Remote">Remote</option>
+                  <option value="On-site">On-site</option>
+                  <option value="Contract">Contract</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="edit-job-employment-type">Employment type</label>
+                <select id="edit-job-employment-type">
+                  <option value="Full-time">Full-time</option>
+                  <option value="Part-time">Part-time</option>
+                  <option value="Contract">Contract</option>
+                  <option value="Internship">Internship</option>
+                </select>
+              </div>
+            </div>
+            <div class="field-grid">
+              <div class="field">
+                <label for="edit-job-contact-email">Contact email</label>
+                <input id="edit-job-contact-email" type="email" maxlength="254" required />
+                <p class="error-text" id="edit-job-contact-email-error" role="alert"></p>
+              </div>
+              <div class="field">
+                <label for="edit-job-contact-phone">Contact phone</label>
+                <input id="edit-job-contact-phone" type="tel" maxlength="25" />
+                <p class="error-text" id="edit-job-contact-phone-error" role="alert"></p>
+              </div>
+            </div>
+            <div class="field">
+              <label for="edit-job-skills">Skills</label>
+              <input id="edit-job-skills" type="text" maxlength="300" />
+            </div>
+            <div class="field">
+              <label for="edit-job-description">Job description</label>
+              <textarea id="edit-job-description" rows="4" maxlength="2000" required></textarea>
+              <p class="error-text" id="edit-job-description-error" role="alert"></p>
+            </div>
+            <button type="submit" id="save-edit-job-btn" class="submit-btn">
+              Save changes
+            </button>
+          </form>
+
+          <div id="my-jobs-list" class="messages-list" aria-live="polite"></div>
+        </div>
 
         <!-- My Applications View -->
         <div id="applications-view" hidden role="tabpanel" aria-labelledby="tab-applications">

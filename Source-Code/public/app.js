@@ -30,6 +30,7 @@ const workspacePanel = document.getElementById('workspace-panel');
 const tabHome = document.getElementById('tab-home');
 const tabFindJobs = document.getElementById('tab-find-jobs');
 const tabPostJob = document.getElementById('tab-post-job');
+const tabMyJobs = document.getElementById('tab-my-jobs');
 const tabApplications = document.getElementById('tab-applications');
 const tabProfile = document.getElementById('tab-profile');
 const tabMessages = document.getElementById('tab-messages');
@@ -37,6 +38,7 @@ const tabMessages = document.getElementById('tab-messages');
 const homeView = document.getElementById('home-view');
 const jobDetailView = document.getElementById('job-detail-view');
 const postJobView = document.getElementById('post-job-view');
+const myJobsView = document.getElementById('my-jobs-view');
 const applicationsView = document.getElementById('applications-view');
 const profileView = document.getElementById('profile-view');
 const messagesView = document.getElementById('messages-view');
@@ -80,6 +82,13 @@ const applyCoverNote = document.getElementById('apply-cover-note');
 const applySubmitBtn = document.getElementById('apply-submit-btn');
 const jobApplicantsSection = document.getElementById('job-applicants-section');
 const jobApplicantsList = document.getElementById('job-applicants-list');
+
+// My Jobs elements
+const myJobsCount = document.getElementById('my-jobs-count');
+const myJobsList = document.getElementById('my-jobs-list');
+const editJobForm = document.getElementById('edit-job-form');
+const cancelEditJobBtn = document.getElementById('cancel-edit-job-btn');
+const saveEditJobBtn = document.getElementById('save-edit-job-btn');
 
 // Applications elements
 const applicationsCount = document.getElementById('applications-count');
@@ -155,7 +164,20 @@ let selectedCategory = 'All';
 let selectedLocation = 'All';
 let currentQuery = '';
 let activeDetailJobId = null;
+let editingJobId = null;
 let lastListTab = 'home';
+
+const EDIT_JOB_ERROR_MAP = {
+  title: 'edit-job-title',
+  company: 'edit-job-company',
+  category: 'edit-job-category',
+  location: 'edit-job-location',
+  salary: 'edit-job-salary',
+  experienceLevel: 'edit-job-experience',
+  contactEmail: 'edit-job-contact-email',
+  contactPhone: 'edit-job-contact-phone',
+  description: 'edit-job-description',
+};
 
 function setBanner(message, type = 'error') {
   if (!message) {
@@ -263,6 +285,7 @@ function hideAllWorkspaceViews() {
   homeView.hidden = true;
   jobDetailView.hidden = true;
   postJobView.hidden = true;
+  myJobsView.hidden = true;
   applicationsView.hidden = true;
   profileView.hidden = true;
   messagesView.hidden = true;
@@ -276,6 +299,7 @@ function switchWorkspaceTab(tab) {
     home: tabHome,
     findJobs: tabFindJobs,
     postJob: tabPostJob,
+    myJobs: tabMyJobs,
     applications: tabApplications,
     profile: tabProfile,
     messages: tabMessages,
@@ -311,6 +335,12 @@ function switchWorkspaceTab(tab) {
     if (currentUser?.email && !contactEmailEl.value) {
       contactEmailEl.value = currentUser.email;
     }
+  } else if (tab === 'myJobs') {
+    lastListTab = 'myJobs';
+    myJobsView.hidden = false;
+    pageTitle.textContent = 'My Jobs';
+    pageSubtitle.textContent = 'View, edit, close/reopen, and manage your posted jobs.';
+    loadMyJobs();
   } else if (tab === 'applications') {
     lastListTab = 'applications';
     applicationsView.hidden = false;
@@ -802,6 +832,149 @@ async function loadDashboard() {
   }
 }
 
+function openEditJobForm(job) {
+  editingJobId = job.id;
+  for (const fieldId of Object.values(EDIT_JOB_ERROR_MAP)) {
+    setFieldError(fieldId, '');
+  }
+  document.getElementById('edit-job-title').value = job.title || '';
+  document.getElementById('edit-job-company').value = job.company || '';
+  document.getElementById('edit-job-category').value = job.category || 'Engineering';
+  document.getElementById('edit-job-location').value = job.location || '';
+  document.getElementById('edit-job-salary').value = job.salaryRange || '';
+  document.getElementById('edit-job-experience').value = job.experienceLevel || '';
+  document.getElementById('edit-job-work-mode').value = job.workMode || 'Hybrid';
+  document.getElementById('edit-job-employment-type').value = job.employmentType || 'Full-time';
+  document.getElementById('edit-job-contact-email').value = job.contactEmail || '';
+  document.getElementById('edit-job-contact-phone').value = job.contactPhone || '';
+  document.getElementById('edit-job-skills').value = Array.isArray(job.skills)
+    ? job.skills.join(', ')
+    : job.skills || '';
+  document.getElementById('edit-job-description').value = job.description || '';
+  editJobForm.hidden = false;
+  editJobForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+async function loadMyJobs() {
+  try {
+    const { response, data } = await apiFetch('/api/my-jobs');
+    if (response.status === 401) {
+      await handleUnauthorized(data);
+      return;
+    }
+    if (!response.ok) {
+      setBanner(data.error || 'Failed to load your posted jobs.');
+      return;
+    }
+
+    const jobs = data.jobs || [];
+    myJobsCount.textContent = `${jobs.length} posted`;
+    myJobsList.textContent = '';
+
+    if (jobs.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'empty-state';
+      empty.textContent = 'You have not posted any jobs yet. Use "Post a Job" to publish your first listing.';
+      myJobsList.appendChild(empty);
+      return;
+    }
+
+    for (const job of jobs) {
+      const card = document.createElement('article');
+      card.className = 'job-card';
+
+      const top = document.createElement('div');
+      top.className = 'job-card-top';
+
+      const titleWrap = document.createElement('div');
+      const title = document.createElement('h3');
+      title.className = 'job-title';
+      title.textContent = job.title;
+      const company = document.createElement('p');
+      company.className = 'job-company';
+      company.textContent = `${job.company} · ${job.category}`;
+      titleWrap.append(title, company);
+
+      const statusPill = document.createElement('span');
+      statusPill.className = `status-pill ${job.isActive ? 'accepted' : 'rejected'}`;
+      statusPill.textContent = job.isActive ? 'Open' : 'Closed';
+      top.append(titleWrap, statusPill);
+
+      const meta = document.createElement('div');
+      meta.className = 'job-meta-row';
+      for (const text of [
+        job.location,
+        job.salaryRange,
+        `${job.applicationsCount} applicant${job.applicationsCount === 1 ? '' : 's'}`,
+        formatRelativeTime(job.postedAt),
+      ]) {
+        const span = document.createElement('span');
+        span.textContent = text;
+        meta.appendChild(span);
+      }
+
+      const actions = document.createElement('div');
+      actions.className = 'message-actions';
+
+      const viewBtn = document.createElement('button');
+      viewBtn.type = 'button';
+      viewBtn.className = 'action-btn';
+      viewBtn.textContent = 'View & applicants';
+      viewBtn.addEventListener('click', () => openJobDetail(job.id));
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'action-btn primary';
+      editBtn.textContent = 'Edit';
+      editBtn.addEventListener('click', () => openEditJobForm(job));
+
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'action-btn';
+      toggleBtn.textContent = job.isActive ? 'Close listing' : 'Reopen listing';
+      toggleBtn.addEventListener('click', async () => {
+        const res = await apiFetch(`/api/jobs/${job.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ isActive: !job.isActive }),
+        });
+        if (!res.response.ok) {
+          setBanner(res.data.error || 'Could not update listing status.');
+          return;
+        }
+        setBanner(
+          res.data.job.isActive ? 'Job listing reopened.' : 'Job listing closed.',
+          'success'
+        );
+        await loadMyJobs();
+      });
+
+      const deleteBtn = document.createElement('button');
+      deleteBtn.type = 'button';
+      deleteBtn.className = 'action-btn danger';
+      deleteBtn.textContent = 'Delete';
+      deleteBtn.addEventListener('click', async () => {
+        const res = await apiFetch(`/api/jobs/${job.id}`, { method: 'DELETE' });
+        if (!res.response.ok) {
+          setBanner(res.data.error || 'Could not delete job.');
+          return;
+        }
+        if (editingJobId === job.id) {
+          editingJobId = null;
+          editJobForm.hidden = true;
+        }
+        setBanner('Job deleted.', 'success');
+        await loadMyJobs();
+      });
+
+      actions.append(viewBtn, editBtn, toggleBtn, deleteBtn);
+      card.append(top, meta, actions);
+      myJobsList.appendChild(card);
+    }
+  } catch {
+    setBanner('Network error while loading your jobs.');
+  }
+}
+
 async function loadApplications() {
   try {
     const { response, data } = await apiFetch('/api/applications');
@@ -1085,6 +1258,7 @@ tabRegister.addEventListener('click', () => switchAuthMode('register'));
 tabHome.addEventListener('click', () => switchWorkspaceTab('home'));
 tabFindJobs.addEventListener('click', () => switchWorkspaceTab('findJobs'));
 tabPostJob.addEventListener('click', () => switchWorkspaceTab('postJob'));
+tabMyJobs.addEventListener('click', () => switchWorkspaceTab('myJobs'));
 tabApplications.addEventListener('click', () => switchWorkspaceTab('applications'));
 tabProfile.addEventListener('click', () => switchWorkspaceTab('profile'));
 tabMessages.addEventListener('click', () => switchWorkspaceTab('messages'));
@@ -1191,6 +1365,68 @@ applyForm.addEventListener('submit', async (event) => {
   } finally {
     applySubmitBtn.disabled = false;
     applySubmitBtn.textContent = 'Apply now';
+  }
+});
+
+cancelEditJobBtn.addEventListener('click', () => {
+  editingJobId = null;
+  editJobForm.hidden = true;
+});
+
+editJobForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!editingJobId) return;
+  setBanner('');
+  for (const fieldId of Object.values(EDIT_JOB_ERROR_MAP)) {
+    setFieldError(fieldId, '');
+  }
+
+  const payload = {
+    title: document.getElementById('edit-job-title').value,
+    company: document.getElementById('edit-job-company').value,
+    category: document.getElementById('edit-job-category').value,
+    location: document.getElementById('edit-job-location').value,
+    salary: document.getElementById('edit-job-salary').value,
+    experienceLevel: document.getElementById('edit-job-experience').value,
+    workMode: document.getElementById('edit-job-work-mode').value,
+    employmentType: document.getElementById('edit-job-employment-type').value,
+    contactEmail: document.getElementById('edit-job-contact-email').value,
+    contactPhone: document.getElementById('edit-job-contact-phone').value,
+    skills: document.getElementById('edit-job-skills').value,
+    description: document.getElementById('edit-job-description').value,
+  };
+
+  saveEditJobBtn.disabled = true;
+  saveEditJobBtn.textContent = 'Saving...';
+
+  try {
+    const { response, data } = await apiFetch(`/api/jobs/${editingJobId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    if (response.status === 401) {
+      await handleUnauthorized(data);
+      return;
+    }
+    if (!response.ok) {
+      if (data.fields) {
+        for (const [key, msg] of Object.entries(data.fields)) {
+          const targetId = EDIT_JOB_ERROR_MAP[key];
+          if (targetId) setFieldError(targetId, msg);
+        }
+      }
+      setBanner(data.error || 'Could not update job listing.');
+      return;
+    }
+    editingJobId = null;
+    editJobForm.hidden = true;
+    setBanner('Job updated successfully.', 'success');
+    await loadMyJobs();
+  } catch {
+    setBanner('Network error while updating job.');
+  } finally {
+    saveEditJobBtn.disabled = false;
+    saveEditJobBtn.textContent = 'Save changes';
   }
 });
 

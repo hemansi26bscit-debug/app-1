@@ -160,7 +160,7 @@ test('Jobora home dashboard, jobs, categories & navigation', async (t) => {
       headers: { Authorization: `Bearer ${token}` },
     });
     assert.equal(jobItemRes.status, 405);
-    assert.equal(jobItemRes.headers.get('allow'), 'GET, DELETE');
+    assert.equal(jobItemRes.headers.get('allow'), 'GET, PUT, PATCH, DELETE');
   });
 
   await t.test('seeding jobs is idempotent when reopening a database', () => {

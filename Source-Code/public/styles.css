@@ -56,7 +56,7 @@ body {
 }
 
 .page.wide {
-  max-width: 900px;
+  max-width: 980px;
 }
 
 .auth-card {
@@ -130,18 +130,18 @@ body {
   margin-bottom: 20px;
 }
 
-.tabs-6 {
-  grid-template-columns: repeat(6, 1fr);
+.tabs-7 {
+  grid-template-columns: repeat(7, 1fr);
 }
 
-@media (max-width: 780px) {
-  .tabs-6 {
-    grid-template-columns: repeat(3, 1fr);
+@media (max-width: 820px) {
+  .tabs-7 {
+    grid-template-columns: repeat(4, 1fr);
   }
 }
 
 @media (max-width: 480px) {
-  .tabs-6 {
+  .tabs-7 {
     grid-template-columns: repeat(2, 1fr);
   }
 }

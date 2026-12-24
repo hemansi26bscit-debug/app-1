@@ -480,10 +480,24 @@ function createApp(overrides = {}) {
       return;
     }
 
+    if (url.pathname === '/api/my-jobs') {
+      if (req.method !== 'GET') {
+        res.setHeader('Allow', 'GET');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      sendJson(res, 200, { jobs: jobService.listMyJobs(auth.user.id) });
+      return;
+    }
+
     const jobItemMatch = url.pathname.match(/^\/api\/jobs\/([^/]+)$/);
     if (jobItemMatch) {
-      if (!['GET', 'DELETE'].includes(req.method)) {
-        res.setHeader('Allow', 'GET, DELETE');
+      if (!['GET', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+        res.setHeader('Allow', 'GET, PUT, PATCH, DELETE');
         sendJson(res, 405, { error: 'Method not allowed.' });
         return;
       }
@@ -497,6 +511,27 @@ function createApp(overrides = {}) {
           res,
           result.status,
           result.ok ? { message: 'Job deleted successfully.' } : { error: result.error }
+        );
+        return;
+      }
+
+      if (req.method === 'PUT' || req.method === 'PATCH') {
+        let body;
+        try {
+          body = await readJsonBody(req, config.maxBodyBytes);
+        } catch (err) {
+          if (err.statusCode === 413) res.setHeader('Connection', 'close');
+          sendJson(res, err.statusCode || 400, { error: err.message });
+          return;
+        }
+
+        const result = jobService.updateJob(auth.user.id, jobItemMatch[1], body);
+        sendJson(
+          res,
+          result.status,
+          result.ok
+            ? { message: 'Job updated successfully.', job: result.job }
+            : { error: result.error, fields: result.fields }
         );
         return;
       }
