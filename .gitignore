@@ -18,6 +18,14 @@
 **/keylogger/Windows/*.obj
 **/keylogger/Windows/*.pdb
 
+# Runtime database & Node artifacts
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+**/data/
+**/node_modules/
+
 # OS noise
 .DS_Store
 Thumbs.db

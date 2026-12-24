@@ -1,20 +1,50 @@
-# Source-Code/
+# Source-Code/ — Jobora Application
 
-The Flutter application lives here. All `flutter` commands run from this folder.
+Zero-dependency **Node.js + built-in SQLite (`node:sqlite`)** backend and responsive HTML/CSS/JS frontend implementing secure user registration.
+
+## Run & Test
+
+Requirements: Node.js `>= 22.5.0` (verified with `v27.0.0-alpha.0.3.0`).
 
 ```powershell
 cd Source-Code
-flutter pub get
-flutter run -d chrome --web-port=8080
-flutter run            # Android device / emulator
-flutter build apk --release
+node src/server.js          # starts at http://127.0.0.1:3000
+node --test tests/*.test.js # runs automated test suite
 ```
 
-## Starting a new project here
+## Environment Variables
 
-If this folder is empty, scaffold the app in place:
+- `PORT` (default: `3000`)
+- `HOST` (default: `127.0.0.1`)
+- `DB_PATH` (default: `data/jobora.sqlite`, gitignored)
+- `RATE_LIMIT_MAX` (default: `20` registration requests per window per IP)
+- `RATE_LIMIT_WINDOW_MS` (default: `900000` / 15 min)
 
-```powershell
-flutter create . --project-name <your_app> --org com.example --platforms=android,web
+## API Endpoints
+
+### `GET /api/health`
+Returns `{ "status": "ok", "service": "jobora-api" }`.
+
+### `POST /api/auth/register`
+Request (`Content-Type: application/json`):
+```json
+{
+  "name": "Aarav Sharma",
+  "email": "aarav@example.com",
+  "phone": "+91 98765 43210",
+  "password": "StrongPassword!1"
+}
 ```
 
+Responses:
+- `201 Created`: normalized public user object (`id`, `name`, `email`, `phone`, `createdAt`) — never includes `password` or `password_hash`.
+- `400 Bad Request`: invalid/missing fields with field-level `fields` map.
+- `409 Conflict`: duplicate email and/or phone number (case-insensitive email, formatting-agnostic phone, enforced by DB `UNIQUE` constraints).
+- `413 Payload Too Large` / `415 Unsupported Media Type` / `429 Too Many Requests`.
+
+## Security Controls
+
+- Password hashing with `crypto.scrypt` (`N=16384, r=8, p=1`, unique 16-byte random salt, constant-time verification via `timingSafeEqual`).
+- Parameterized SQLite queries (`DatabaseSync`) with `UNIQUE` constraints on `email` (`COLLATE NOCASE`) and normalized `phone`.
+- Security headers (CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`).
+- Request body size limit (16 KB), content-type enforcement, per-IP rate limiting, and path-traversal protection for static files.

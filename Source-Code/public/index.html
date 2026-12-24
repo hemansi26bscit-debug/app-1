@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jobora — Create Account</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <main class="page">
+    <section class="auth-card" aria-labelledby="page-title">
+      <header class="brand">
+        <div class="logo-mark" aria-hidden="true">J</div>
+        <div>
+          <p class="brand-name">Jobora</p>
+          <p class="brand-tagline">Secure career portal</p>
+        </div>
+      </header>
+
+      <h1 id="page-title">Create your account</h1>
+      <p class="subtitle">
+        Register to save jobs, track applications, and manage your Jobora profile.
+      </p>
+
+      <div id="form-banner" class="banner" role="alert" hidden></div>
+
+      <form id="register-form" novalidate autocomplete="on">
+        <div class="field">
+          <label for="name">Full name</label>
+          <input
+            id="name"
+            name="name"
+            type="text"
+            placeholder="Aarav Sharma"
+            autocomplete="name"
+            maxlength="100"
+            required
+          />
+          <p class="error-text" id="name-error" role="alert" aria-live="polite"></p>
+        </div>
+
+        <div class="field">
+          <label for="email">Email address</label>
+          <input
+            id="email"
+            name="email"
+            type="email"
+            placeholder="you@example.com"
+            autocomplete="email"
+            maxlength="254"
+            required
+          />
+          <p class="error-text" id="email-error" role="alert" aria-live="polite"></p>
+        </div>
+
+        <div class="field">
+          <label for="phone">Phone number</label>
+          <input
+            id="phone"
+            name="phone"
+            type="tel"
+            placeholder="+91 98765 43210"
+            autocomplete="tel"
+            maxlength="25"
+            required
+          />
+          <p class="hint-text">10 to 15 digits. Formatting spaces and hyphens are allowed.</p>
+          <p class="error-text" id="phone-error" role="alert" aria-live="polite"></p>
+        </div>
+
+        <div class="field">
+          <label for="password">Password</label>
+          <div class="password-wrapper">
+            <input
+              id="password"
+              name="password"
+              type="password"
+              placeholder="Create a strong password"
+              autocomplete="new-password"
+              maxlength="128"
+              required
+            />
+            <button
+              type="button"
+              id="toggle-password"
+              class="toggle-btn"
+              aria-label="Show password"
+              aria-pressed="false"
+            >
+              Show
+            </button>
+          </div>
+          <ul class="strength-list" id="password-rules" aria-label="Password requirements">
+            <li data-rule="length">8+ characters</li>
+            <li data-rule="lower">Lowercase letter</li>
+            <li data-rule="upper">Uppercase letter</li>
+            <li data-rule="digit">Number</li>
+            <li data-rule="special">Special character</li>
+          </ul>
+          <p class="error-text" id="password-error" role="alert" aria-live="polite"></p>
+        </div>
+
+        <button type="submit" id="submit-btn" class="submit-btn">
+          Create account
+        </button>
+      </form>
+
+      <section id="success-panel" class="success-panel" hidden aria-live="polite">
+        <div class="success-badge" aria-hidden="true">&#10003;</div>
+        <h2>Account created</h2>
+        <p id="success-summary"></p>
+        <button type="button" id="register-another" class="secondary-btn">
+          Register another user
+        </button>
+      </section>
+    </section>
+  </main>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>
