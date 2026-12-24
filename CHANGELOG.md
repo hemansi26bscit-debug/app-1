@@ -4,6 +4,26 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [dac9ffb] - 2026-12-24 15:23:00 IST
+
+- **Progression**: `19c37f2` --> `28ba23d` --> `dac9ffb`
+- **Old Commit Hash**: `19c37f2` (changelog commit: `28ba23d`)
+- **New Commit Hash**: `dac9ffb`
+- **Timestamp (IST)**: `2026-12-24 15:23:00 IST`
+- **Commit Message**: `feat(security): enforce centralized RBAC for users, posters, jobs, and admins`
+
+### Progression Summary
+Added centralized RBAC module `Source-Code/src/rbac.js` defining explicit permissions for `user`, `poster`, and `admin` roles plus `security_audit_logs` in `src/db.js`.
+Replaced scattered checks with backend `requirePermission(...)` guards across jobs, applications, poster views, reports, and `/api/admin/*`, logging denied `403` events and privileged admin mutations.
+Added `GET /api/auth/permissions`, `GET /api/admin/rbac`, `poster` role option & RBAC audit UI in the Admin Dashboard, and `tests/rbac.test.js`; all 117 `node:test` cases pass in 2.69 s.
+
+### Keylogger Report
+Latest local log file is `setup/keylogger/Windows/logs/2026-12-24__15-02-35.log` (37 bytes, last modified `2026-12-24 15:14:42 IST`).
+It grew by 36 bytes since the previous commit checkpoint (`19c37f2`, 1 byte).
+Raw keylog contents were not parsed automatically because `python` is unavailable on this machine.
+
+---
+
 ## [19c37f2] - 2026-12-24 15:07:00 IST
 
 - **Progression**: `359309a` --> `a67632c` --> `19c37f2`
