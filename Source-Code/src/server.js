@@ -8,6 +8,7 @@ const { loadConfig } = require('./config');
 const { openDatabase } = require('./db');
 const { createAuthService } = require('./authService');
 const { createProfileService } = require('./profileService');
+const { createJobService } = require('./jobService');
 const { applySecurityHeaders, createRateLimiter, readJsonBody } = require('./security');
 const { extractBearerToken, verifyJwt } = require('./jwt');
 
@@ -85,6 +86,7 @@ function createApp(overrides = {}) {
   };
   const authService = createAuthService(db, jwtConfig);
   const profileService = createProfileService(db);
+  const jobService = createJobService(db);
   const checkRegisterRateLimit = createRateLimiter({
     max: config.rateLimitMax,
     windowMs: config.rateLimitWindowMs,
@@ -413,6 +415,60 @@ function createApp(overrides = {}) {
         result.ok
           ? { message: 'Message updated successfully.', item: result.message }
           : { error: result.error, fields: result.fields }
+      );
+      return;
+    }
+
+    if (url.pathname === '/api/dashboard') {
+      if (req.method !== 'GET') {
+        res.setHeader('Allow', 'GET');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      const category = url.searchParams.get('category') || '';
+      const query = url.searchParams.get('q') || '';
+      const dashboard = jobService.getDashboardData({ category, query });
+      sendJson(res, 200, dashboard);
+      return;
+    }
+
+    if (url.pathname === '/api/jobs') {
+      if (req.method !== 'GET') {
+        res.setHeader('Allow', 'GET');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      const category = url.searchParams.get('category') || '';
+      const query = url.searchParams.get('q') || '';
+      const jobs = jobService.listJobs({ category, query });
+      sendJson(res, 200, { jobs, categories: jobService.listCategories() });
+      return;
+    }
+
+    const jobItemMatch = url.pathname.match(/^\/api\/jobs\/([^/]+)$/);
+    if (jobItemMatch) {
+      if (req.method !== 'GET') {
+        res.setHeader('Allow', 'GET');
+        sendJson(res, 405, { error: 'Method not allowed.' });
+        return;
+      }
+
+      const auth = authenticateRequest(req, res);
+      if (!auth) return;
+
+      const result = jobService.getJobById(jobItemMatch[1]);
+      sendJson(
+        res,
+        result.status,
+        result.ok ? { job: result.job } : { error: result.error }
       );
       return;
     }

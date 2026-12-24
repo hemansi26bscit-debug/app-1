@@ -27,16 +27,40 @@ const registeredSummary = document.getElementById('registered-summary');
 const goToLoginBtn = document.getElementById('go-to-login-btn');
 
 const workspacePanel = document.getElementById('workspace-panel');
+const tabHome = document.getElementById('tab-home');
 const tabProfile = document.getElementById('tab-profile');
 const tabMessages = document.getElementById('tab-messages');
+const homeView = document.getElementById('home-view');
 const profileView = document.getElementById('profile-view');
 const messagesView = document.getElementById('messages-view');
 
+// Dashboard elements
+const statTotalJobs = document.getElementById('stat-total-jobs');
+const statRecentJobs = document.getElementById('stat-recent-jobs');
+const statCategories = document.getElementById('stat-categories');
+const categoriesBar = document.getElementById('categories-bar');
+const resetFiltersBtn = document.getElementById('reset-filters-btn');
+const recentJobsList = document.getElementById('recent-jobs-list');
+const availableJobsList = document.getElementById('available-jobs-list');
+const jobsResultCount = document.getElementById('jobs-result-count');
+const jobSearchForm = document.getElementById('job-search-form');
+const jobSearchInput = document.getElementById('job-search-input');
+const jobDetailPanel = document.getElementById('job-detail-panel');
+const detailJobTitle = document.getElementById('detail-job-title');
+const detailJobCompany = document.getElementById('detail-job-company');
+const detailJobMeta = document.getElementById('detail-job-meta');
+const detailJobDescription = document.getElementById('detail-job-description');
+const detailJobSkills = document.getElementById('detail-job-skills');
+const detailJobPosted = document.getElementById('detail-job-posted');
+const closeJobDetailBtn = document.getElementById('close-job-detail-btn');
+
+// Profile elements
 const profileForm = document.getElementById('profile-form');
 const profileMeta = document.getElementById('profile-meta');
 const saveProfileBtn = document.getElementById('save-profile-btn');
 const verifySessionBtn = document.getElementById('verify-session-btn');
 
+// Messages elements
 const messageForm = document.getElementById('message-form');
 const newMessageInput = document.getElementById('new-message-content');
 const postMessageBtn = document.getElementById('post-message-btn');
@@ -54,7 +78,10 @@ const PROFILE_FIELDS = [
 ];
 
 let currentTokenExpiry = '';
+let currentUser = null;
 let editingMessageId = null;
+let selectedCategory = 'All';
+let currentQuery = '';
 
 function setBanner(message, type = 'error') {
   if (!message) {
@@ -122,6 +149,16 @@ async function apiFetch(path, options = {}) {
   return { response, data };
 }
 
+function formatRelativeTime(isoString) {
+  const timestamp = Date.parse(isoString);
+  if (!Number.isFinite(timestamp)) return '';
+  const diffHours = Math.max(0, Math.floor((Date.now() - timestamp) / (1000 * 60 * 60)));
+  if (diffHours < 1) return 'Posted just now';
+  if (diffHours < 24) return `Posted ${diffHours}h ago`;
+  const diffDays = Math.floor(diffHours / 24);
+  return `Posted ${diffDays}d ago`;
+}
+
 function switchAuthMode(mode) {
   clearErrors();
   pageContainer.classList.remove('wide');
@@ -147,20 +184,30 @@ function switchAuthMode(mode) {
 
 function switchWorkspaceTab(tab) {
   setBanner('');
-  const isProfile = tab === 'profile';
-  tabProfile.classList.toggle('active', isProfile);
-  tabProfile.setAttribute('aria-selected', String(isProfile));
-  tabMessages.classList.toggle('active', !isProfile);
-  tabMessages.setAttribute('aria-selected', String(!isProfile));
-  profileView.hidden = !isProfile;
-  messagesView.hidden = isProfile;
+  const map = {
+    home: [tabHome, homeView, 'Explore available jobs, recent postings, and categories.'],
+    profile: [tabProfile, profileView, 'View and update your personal Jobora profile.'],
+    messages: [tabMessages, messagesView, 'Post updates — you can only edit or delete your own messages.'],
+  };
 
-  if (!isProfile) {
-    loadMessages();
+  for (const [key, [tabBtn, viewEl]] of Object.entries(map)) {
+    const active = key === tab;
+    tabBtn.classList.toggle('active', active);
+    tabBtn.setAttribute('aria-selected', String(active));
+    viewEl.hidden = !active;
   }
+
+  const name = currentUser?.name || 'User';
+  pageTitle.textContent = tab === 'home' ? `Home Dashboard — ${name}` : `Welcome, ${name}`;
+  pageSubtitle.textContent = map[tab][2];
+
+  if (tab === 'home') loadDashboard();
+  if (tab === 'profile') loadProfile(false);
+  if (tab === 'messages') loadMessages();
 }
 
-function enterWorkspace(profile, expiresAt) {
+function enterWorkspace(user, expiresAt) {
+  currentUser = user;
   if (expiresAt) currentTokenExpiry = expiresAt;
   pageContainer.classList.add('wide');
   authTabs.hidden = true;
@@ -169,10 +216,7 @@ function enterWorkspace(profile, expiresAt) {
   registeredPanel.hidden = true;
   headerSignoutBtn.hidden = false;
   workspacePanel.hidden = false;
-
-  pageTitle.textContent = `Welcome, ${profile.name}`;
-  pageSubtitle.textContent = 'Manage your personal profile and messages securely.';
-  populateProfileForm(profile);
+  switchWorkspaceTab('home');
 }
 
 function populateProfileForm(profile) {
@@ -259,8 +303,191 @@ function validateLoginClient(data) {
 async function handleUnauthorized(data) {
   setStoredToken('');
   currentTokenExpiry = '';
+  currentUser = null;
   switchAuthMode('login');
   setBanner(data.error || 'Session expired. Please sign in again.');
+}
+
+// Dashboard rendering (XSS-safe DOM creation)
+function createJobCard(job, compact = false) {
+  const card = document.createElement('article');
+  card.className = 'job-card';
+
+  const top = document.createElement('div');
+  top.className = 'job-card-top';
+
+  const titleWrap = document.createElement('div');
+  const title = document.createElement('h3');
+  title.className = 'job-title';
+  title.textContent = job.title;
+
+  const company = document.createElement('p');
+  company.className = 'job-company';
+  company.textContent = job.company;
+  titleWrap.append(title, company);
+
+  const badge = document.createElement('span');
+  badge.className = 'job-badge';
+  badge.textContent = job.category;
+
+  top.append(titleWrap, badge);
+
+  const meta = document.createElement('div');
+  meta.className = 'job-meta-row';
+  for (const text of [job.location, job.workMode, job.employmentType, formatRelativeTime(job.postedAt)]) {
+    if (!text) continue;
+    const span = document.createElement('span');
+    span.textContent = text;
+    meta.appendChild(span);
+  }
+
+  card.append(top, meta);
+
+  if (!compact && Array.isArray(job.skills) && job.skills.length > 0) {
+    const skillsRow = document.createElement('div');
+    skillsRow.className = 'skill-chips';
+    for (const skill of job.skills) {
+      const chip = document.createElement('span');
+      chip.className = 'skill-chip';
+      chip.textContent = skill;
+      skillsRow.appendChild(chip);
+    }
+    card.appendChild(skillsRow);
+  }
+
+  const footer = document.createElement('div');
+  footer.className = 'job-footer';
+
+  const salary = document.createElement('span');
+  salary.className = 'job-salary';
+  salary.textContent = job.salaryRange;
+
+  const viewBtn = document.createElement('button');
+  viewBtn.type = 'button';
+  viewBtn.className = 'action-btn';
+  viewBtn.textContent = 'View details';
+  viewBtn.addEventListener('click', () => openJobDetail(job.id));
+
+  footer.append(salary, viewBtn);
+  card.appendChild(footer);
+
+  return card;
+}
+
+function renderCategories(categories, totalJobs) {
+  categoriesBar.textContent = '';
+
+  const allChip = document.createElement('button');
+  allChip.type = 'button';
+  allChip.className = `category-chip${selectedCategory === 'All' ? ' active' : ''}`;
+  allChip.textContent = `All (${totalJobs})`;
+  allChip.addEventListener('click', () => {
+    selectedCategory = 'All';
+    loadDashboard();
+  });
+  categoriesBar.appendChild(allChip);
+
+  for (const cat of categories) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = `category-chip${selectedCategory.toLowerCase() === cat.name.toLowerCase() ? ' active' : ''}`;
+    chip.textContent = `${cat.name} (${cat.count})`;
+    chip.addEventListener('click', () => {
+      selectedCategory = cat.name;
+      loadDashboard();
+    });
+    categoriesBar.appendChild(chip);
+  }
+
+  resetFiltersBtn.hidden = selectedCategory === 'All' && !currentQuery;
+}
+
+function renderJobList(container, jobs, compact, emptyMessage) {
+  container.textContent = '';
+  if (!jobs || jobs.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'empty-state';
+    empty.textContent = emptyMessage;
+    container.appendChild(empty);
+    return;
+  }
+  for (const job of jobs) {
+    container.appendChild(createJobCard(job, compact));
+  }
+}
+
+async function openJobDetail(jobId) {
+  try {
+    const { response, data } = await apiFetch(`/api/jobs/${jobId}`);
+    if (response.status === 401) {
+      await handleUnauthorized(data);
+      return;
+    }
+    if (!response.ok) {
+      setBanner(data.error || 'Could not load job details.');
+      return;
+    }
+    const job = data.job;
+    detailJobTitle.textContent = job.title;
+    detailJobCompany.textContent = `${job.company} · ${job.category}`;
+    detailJobMeta.textContent = '';
+    for (const item of [job.location, job.workMode, job.employmentType, job.experienceLevel, job.salaryRange]) {
+      const span = document.createElement('span');
+      span.textContent = item;
+      detailJobMeta.appendChild(span);
+    }
+    detailJobDescription.textContent = job.description;
+    detailJobSkills.textContent = '';
+    for (const skill of job.skills || []) {
+      const chip = document.createElement('span');
+      chip.className = 'skill-chip';
+      chip.textContent = skill;
+      detailJobSkills.appendChild(chip);
+    }
+    detailJobPosted.textContent = `${formatRelativeTime(job.postedAt)} (${new Date(job.postedAt).toLocaleDateString()})`;
+    jobDetailPanel.hidden = false;
+    jobDetailPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } catch {
+    setBanner('Network error while loading job details.');
+  }
+}
+
+async function loadDashboard() {
+  const params = new URLSearchParams();
+  if (selectedCategory && selectedCategory !== 'All') {
+    params.set('category', selectedCategory);
+  }
+  if (currentQuery) {
+    params.set('q', currentQuery);
+  }
+  const suffix = params.toString() ? `?${params.toString()}` : '';
+
+  try {
+    const { response, data } = await apiFetch(`/api/dashboard${suffix}`);
+    if (response.status === 401) {
+      await handleUnauthorized(data);
+      return;
+    }
+    if (!response.ok) {
+      setBanner(data.error || 'Failed to load dashboard.');
+      return;
+    }
+    statTotalJobs.textContent = String(data.summary.totalJobs);
+    statRecentJobs.textContent = String(data.summary.recentJobsCount);
+    statCategories.textContent = String(data.summary.categoriesCount);
+
+    renderCategories(data.categories || [], data.summary.totalJobs);
+    renderJobList(recentJobsList, data.recentJobs, true, 'No recent jobs available.');
+    renderJobList(
+      availableJobsList,
+      data.availableJobs,
+      false,
+      'No jobs matched your selected category or search query.'
+    );
+    jobsResultCount.textContent = `${data.summary.matchingJobsCount} shown`;
+  } catch {
+    setBanner('Network error while loading dashboard.');
+  }
 }
 
 async function loadProfile(showVerifiedBanner = false) {
@@ -274,7 +501,8 @@ async function loadProfile(showVerifiedBanner = false) {
       setBanner(data.error || 'Failed to load profile.');
       return;
     }
-    enterWorkspace(data.profile, currentTokenExpiry);
+    currentUser = data.profile;
+    populateProfileForm(data.profile);
     if (showVerifiedBanner) {
       setBanner('Session token verified successfully.', 'success');
     }
@@ -439,6 +667,7 @@ async function removeMessage(messageId) {
 // Event bindings
 tabLogin.addEventListener('click', () => switchAuthMode('login'));
 tabRegister.addEventListener('click', () => switchAuthMode('register'));
+tabHome.addEventListener('click', () => switchWorkspaceTab('home'));
 tabProfile.addEventListener('click', () => switchWorkspaceTab('profile'));
 tabMessages.addEventListener('click', () => switchWorkspaceTab('messages'));
 
@@ -455,6 +684,23 @@ for (const field of [
 ]) {
   document.getElementById(field).addEventListener('input', () => setFieldError(field, ''));
 }
+
+jobSearchForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  currentQuery = jobSearchInput.value.trim();
+  loadDashboard();
+});
+
+resetFiltersBtn.addEventListener('click', () => {
+  selectedCategory = 'All';
+  currentQuery = '';
+  jobSearchInput.value = '';
+  loadDashboard();
+});
+
+closeJobDetailBtn.addEventListener('click', () => {
+  jobDetailPanel.hidden = true;
+});
 
 loginForm.addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -492,8 +738,7 @@ loginForm.addEventListener('submit', async (event) => {
     setStoredToken(data.token);
     currentTokenExpiry = data.expiresAt || '';
     loginForm.reset();
-    switchWorkspaceTab('profile');
-    await loadProfile(false);
+    enterWorkspace(data.user, currentTokenExpiry);
   } catch {
     setBanner('Network error. Make sure the Jobora server is running and try again.');
   } finally {
@@ -589,6 +834,7 @@ profileForm.addEventListener('submit', async (event) => {
       setBanner(data.error || 'Could not update profile.');
       return;
     }
+    currentUser = data.profile;
     pageTitle.textContent = `Welcome, ${data.profile.name}`;
     populateProfileForm(data.profile);
     setBanner('Profile saved successfully.', 'success');
@@ -658,7 +904,12 @@ goToLoginBtn.addEventListener('click', () => switchAuthMode('login'));
 headerSignoutBtn.addEventListener('click', () => {
   setStoredToken('');
   currentTokenExpiry = '';
+  currentUser = null;
   editingMessageId = null;
+  selectedCategory = 'All';
+  currentQuery = '';
+  jobSearchInput.value = '';
+  jobDetailPanel.hidden = true;
   switchAuthMode('login');
   setBanner('You have signed out.', 'success');
 });
@@ -673,7 +924,7 @@ headerSignoutBtn.addEventListener('click', () => {
       return;
     }
     currentTokenExpiry = data.tokenExpiresAt || '';
-    await loadProfile(false);
+    enterWorkspace(data.user, currentTokenExpiry);
   } catch {
     setBanner('Network error while restoring session.');
   }

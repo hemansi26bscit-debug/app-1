@@ -45,7 +45,29 @@ function openDatabase(dbPath) {
     );
 
     CREATE INDEX IF NOT EXISTS idx_profile_messages_user_id ON profile_messages(user_id);
+
+    CREATE TABLE IF NOT EXISTS jobs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      company TEXT NOT NULL,
+      category TEXT NOT NULL,
+      location TEXT NOT NULL,
+      work_mode TEXT NOT NULL,
+      employment_type TEXT NOT NULL,
+      salary_range TEXT NOT NULL,
+      experience_level TEXT NOT NULL,
+      description TEXT NOT NULL,
+      skills TEXT NOT NULL,
+      posted_at TEXT NOT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      UNIQUE(title, company)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_jobs_category ON jobs(category);
+    CREATE INDEX IF NOT EXISTS idx_jobs_posted_at ON jobs(posted_at);
   `);
+
+  seedInitialJobs(db);
 
   // Safe migration for databases created before profile columns were added.
   const existingColumns = new Set(
@@ -63,6 +85,180 @@ function openDatabase(dbPath) {
   }
 
   return db;
+}
+
+const INITIAL_JOBS = [
+  {
+    title: 'Frontend Developer',
+    company: 'Nimbus Labs',
+    category: 'Engineering',
+    location: 'Bengaluru, India',
+    work_mode: 'Hybrid',
+    employment_type: 'Full-time',
+    salary_range: 'INR 8L - 12L',
+    experience_level: '1-3 years',
+    description:
+      'Build accessible, fast responsive web interfaces for Jobora partner portals using modern HTML, CSS, and JavaScript.',
+    skills: 'JavaScript, HTML, CSS, Accessibility',
+    hoursAgo: 2,
+  },
+  {
+    title: 'Backend Node.js Engineer',
+    company: 'CloudStack Systems',
+    category: 'Engineering',
+    location: 'Hyderabad, India',
+    work_mode: 'Remote',
+    employment_type: 'Full-time',
+    salary_range: 'INR 12L - 18L',
+    experience_level: '2-4 years',
+    description:
+      'Design secure REST APIs, database schemas, and authentication flows with strong automated test coverage.',
+    skills: 'Node.js, SQL, REST APIs, Security',
+    hoursAgo: 5,
+  },
+  {
+    title: 'Product Designer (UI/UX)',
+    company: 'CraftFlow Studio',
+    category: 'Design',
+    location: 'Mumbai, India',
+    work_mode: 'Hybrid',
+    employment_type: 'Full-time',
+    salary_range: 'INR 9L - 14L',
+    experience_level: '1-3 years',
+    description:
+      'Own end-to-end wireframes, prototypes, and design systems across mobile and web career workflows.',
+    skills: 'Figma, Design Systems, Prototyping, UX Research',
+    hoursAgo: 9,
+  },
+  {
+    title: 'Data Analyst',
+    company: 'InsightPulse',
+    category: 'Data & Analytics',
+    location: 'Pune, India',
+    work_mode: 'On-site',
+    employment_type: 'Full-time',
+    salary_range: 'INR 6L - 10L',
+    experience_level: '0-2 years',
+    description:
+      'Analyze hiring funnel metrics, build dashboards, and deliver clear weekly insights to product teams.',
+    skills: 'SQL, Excel, Data Visualization, Statistics',
+    hoursAgo: 14,
+  },
+  {
+    title: 'Growth Marketing Specialist',
+    company: 'BrightPath Careers',
+    category: 'Marketing',
+    location: 'Chennai, India',
+    work_mode: 'Remote',
+    employment_type: 'Full-time',
+    salary_range: 'INR 5L - 8L',
+    experience_level: '1-2 years',
+    description:
+      'Run candidate acquisition campaigns, SEO content experiments, and email onboarding sequences.',
+    skills: 'SEO, Content Marketing, Analytics, Campaigns',
+    hoursAgo: 28,
+  },
+  {
+    title: 'Customer Success Associate',
+    company: 'TalentBridge',
+    category: 'Operations',
+    location: 'Coimbatore, India',
+    work_mode: 'Hybrid',
+    employment_type: 'Full-time',
+    salary_range: 'INR 4L - 6.5L',
+    experience_level: '0-2 years',
+    description:
+      'Support recruiters and job seekers during onboarding, resolve inquiries, and gather product feedback.',
+    skills: 'Communication, CRM, Onboarding, Troubleshooting',
+    hoursAgo: 42,
+  },
+  {
+    title: 'QA Automation Engineer',
+    company: 'VeriSoft Tech',
+    category: 'Engineering',
+    location: 'Bengaluru, India',
+    work_mode: 'Hybrid',
+    employment_type: 'Full-time',
+    salary_range: 'INR 7L - 11L',
+    experience_level: '1-3 years',
+    description:
+      'Write reliable API and UI regression test suites and collaborate closely with developers on release quality.',
+    skills: 'Test Automation, API Testing, CI/CD, Debugging',
+    hoursAgo: 55,
+  },
+  {
+    title: 'Graphic & Brand Designer',
+    company: 'PixelMint',
+    category: 'Design',
+    location: 'Remote',
+    work_mode: 'Contract',
+    employment_type: 'Part-time',
+    salary_range: 'INR 35k - 55k / mo',
+    experience_level: '1-2 years',
+    description:
+      'Create campaign visuals, social banners, and crisp editorial illustrations for brand launches.',
+    skills: 'Branding, Typography, Illustration, Layout',
+    hoursAgo: 72,
+  },
+  {
+    title: 'HR & Talent Coordinator',
+    company: 'PeopleFirst India',
+    category: 'Human Resources',
+    location: 'Kochi, India',
+    work_mode: 'On-site',
+    employment_type: 'Full-time',
+    salary_range: 'INR 3.8L - 5.5L',
+    experience_level: '0-1 years',
+    description:
+      'Schedule interviews, track candidate pipelines, and assist hiring managers through offer closure.',
+    skills: 'Recruiting, Coordination, Scheduling, Documentation',
+    hoursAgo: 96,
+  },
+  {
+    title: 'Junior Financial Analyst',
+    company: 'FinEdge Advisors',
+    category: 'Finance',
+    location: 'Delhi NCR, India',
+    work_mode: 'Hybrid',
+    employment_type: 'Full-time',
+    salary_range: 'INR 6.5L - 9.5L',
+    experience_level: '0-2 years',
+    description:
+      'Prepare monthly variance reports, maintain budget models, and assist leadership with forecasting.',
+    skills: 'Financial Modeling, Excel, Reporting, Analysis',
+    hoursAgo: 120,
+  },
+];
+
+function seedInitialJobs(db) {
+  const existingCount = db.prepare('SELECT COUNT(*) AS count FROM jobs').get().count;
+  if (existingCount > 0) return;
+
+  const insertStmt = db.prepare(`
+    INSERT OR IGNORE INTO jobs (
+      title, company, category, location, work_mode,
+      employment_type, salary_range, experience_level,
+      description, skills, posted_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  const nowMs = Date.now();
+  for (const job of INITIAL_JOBS) {
+    const postedAt = new Date(nowMs - job.hoursAgo * 60 * 60 * 1000).toISOString();
+    insertStmt.run(
+      job.title,
+      job.company,
+      job.category,
+      job.location,
+      job.work_mode,
+      job.employment_type,
+      job.salary_range,
+      job.experience_level,
+      job.description,
+      job.skills,
+      postedAt
+    );
+  }
 }
 
 module.exports = { openDatabase };

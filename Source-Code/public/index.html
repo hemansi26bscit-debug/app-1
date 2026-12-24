@@ -190,15 +190,25 @@
         </button>
       </section>
 
-      <!-- Authenticated Workspace (Profile & Messages) -->
+      <!-- Authenticated Workspace (Home Dashboard, Profile & Messages) -->
       <section id="workspace-panel" hidden>
-        <div class="tabs" role="tablist" aria-label="Workspace sections">
+        <nav class="tabs tabs-3" role="tablist" aria-label="Main navigation">
           <button
             type="button"
-            id="tab-profile"
+            id="tab-home"
             class="tab-btn active"
             role="tab"
             aria-selected="true"
+            aria-controls="home-view"
+          >
+            Home
+          </button>
+          <button
+            type="button"
+            id="tab-profile"
+            class="tab-btn"
+            role="tab"
+            aria-selected="false"
             aria-controls="profile-view"
           >
             My Profile
@@ -213,10 +223,75 @@
           >
             Messages
           </button>
+        </nav>
+
+        <!-- Home Dashboard -->
+        <div id="home-view" role="tabpanel" aria-labelledby="tab-home">
+          <div class="stats-grid" aria-label="Job summary">
+            <article class="stat-card">
+              <p class="stat-value" id="stat-total-jobs">0</p>
+              <p class="stat-label">Available jobs</p>
+            </article>
+            <article class="stat-card">
+              <p class="stat-value" id="stat-recent-jobs">0</p>
+              <p class="stat-label">Recent jobs</p>
+            </article>
+            <article class="stat-card">
+              <p class="stat-value" id="stat-categories">0</p>
+              <p class="stat-label">Categories</p>
+            </article>
+          </div>
+
+          <section class="dashboard-section" aria-labelledby="categories-heading">
+            <div class="section-header">
+              <h2 id="categories-heading">Categories</h2>
+              <button type="button" id="reset-filters-btn" class="link-btn" hidden>
+                Clear filters
+              </button>
+            </div>
+            <div id="categories-bar" class="categories-bar" role="group" aria-label="Filter jobs by category"></div>
+          </section>
+
+          <section class="dashboard-section" aria-labelledby="recent-jobs-heading">
+            <div class="section-header">
+              <h2 id="recent-jobs-heading">Recent jobs</h2>
+            </div>
+            <div id="recent-jobs-list" class="recent-jobs-grid"></div>
+          </section>
+
+          <section class="dashboard-section" aria-labelledby="available-jobs-heading">
+            <div class="section-header">
+              <h2 id="available-jobs-heading">Available jobs</h2>
+              <span class="result-count" id="jobs-result-count"></span>
+            </div>
+            <form id="job-search-form" class="search-bar" role="search">
+              <input
+                id="job-search-input"
+                type="search"
+                maxlength="100"
+                placeholder="Search title, company, location, or skill..."
+                aria-label="Search available jobs"
+              />
+              <button type="submit" class="action-btn primary">Search</button>
+            </form>
+            <div id="available-jobs-list" class="jobs-list" aria-live="polite"></div>
+          </section>
+
+          <aside id="job-detail-panel" class="job-detail-panel" hidden aria-live="polite">
+            <div class="section-header">
+              <h3 id="detail-job-title">Job title</h3>
+              <button type="button" id="close-job-detail-btn" class="inline-btn">Close</button>
+            </div>
+            <p class="job-company" id="detail-job-company"></p>
+            <div class="job-meta-row" id="detail-job-meta"></div>
+            <p class="job-description" id="detail-job-description"></p>
+            <div class="skill-chips" id="detail-job-skills"></div>
+            <p class="meta-line" id="detail-job-posted"></p>
+          </aside>
         </div>
 
         <!-- Profile View & Edit -->
-        <div id="profile-view" role="tabpanel" aria-labelledby="tab-profile">
+        <div id="profile-view" hidden role="tabpanel" aria-labelledby="tab-profile">
           <form id="profile-form" novalidate>
             <div class="field-grid">
               <div class="field">

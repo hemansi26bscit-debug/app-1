@@ -81,6 +81,12 @@ Header: `Authorization: Bearer <jwt>`.
 Header: `Authorization: Bearer <jwt>`.
 Lists profile messages with an `isOwner` flag, creates new messages (`1–500` chars), and enforces strict ownership on edits and deletes (`403 Forbidden` if another user attempts to edit or delete someone else's message).
 
+### `GET /api/dashboard` and `GET /api/jobs` / `GET /api/jobs/:id`
+Header: `Authorization: Bearer <jwt>`.
+- `GET /api/dashboard?category=...&q=...`: returns summary counts (`totalJobs`, `recentJobsCount`, `categoriesCount`, `matchingJobsCount`), category counts, 4 most recent jobs, and filtered available jobs.
+- `GET /api/jobs?category=...&q=...`: lists available jobs filtered safely via parameterized `LIKE` search and category.
+- `GET /api/jobs/:id`: returns full job details (`400` on invalid ID, `404` if not found).
+
 ## Security Controls
 
 - Password hashing with `crypto.scrypt` (`N=16384, r=8, p=1`, unique 16-byte random salt, constant-time verification via `timingSafeEqual`).
