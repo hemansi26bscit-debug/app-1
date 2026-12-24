@@ -4,6 +4,26 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [90f651a] - 2026-12-24 14:21:00 IST
+
+- **Progression**: `2a65b3c` --> `a584b21` --> `90f651a`
+- **Old Commit Hash**: `2a65b3c` (changelog commit: `a584b21`)
+- **New Commit Hash**: `90f651a`
+- **Timestamp (IST)**: `2026-12-24 14:21:00 IST`
+- **Commit Message**: `feat(applications): add detailed job page, apply flow, and status tracking`
+
+### Progression Summary
+Added the `job_applications` SQLite table (`UNIQUE(job_id, user_id)` duplicate prevention) and enriched `GET /api/jobs/:id` with poster info, `applicationsCount`, and `hasApplied`.
+Implemented `POST /api/jobs/:id/apply` (blocks self-apply and duplicates), `GET /api/jobs/:id/applications` (poster-only), `GET /api/applications`, and `PATCH /api/applications/:id/status` with strict applicant/poster role checks, plus canonical Base64URL signature validation in `src/jwt.js`.
+Built the dedicated **Job Details** page and **Applications** tracking tab (with status pills, withdraw option, and poster applicant status dropdown) and verified all 69 `node:test` cases pass in 2.24 s.
+
+### Keylogger Report
+Latest local log file is `setup/keylogger/Windows/logs/2026-12-24__14-13-27.log` (110 bytes, last modified `2026-12-24 14:20:48 IST`).
+Previous session log `2026-12-24__13-00-54.log` reached 1279 bytes (`2026-12-24 13:32:49 IST`).
+Raw keylog contents were not parsed automatically because `python` is unavailable on this machine.
+
+---
+
 ## [2a65b3c] - 2026-12-24 13:16:00 IST
 
 - **Progression**: `81eba93` --> `0d7962f` --> `2a65b3c`
