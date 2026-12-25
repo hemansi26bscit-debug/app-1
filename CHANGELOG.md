@@ -4,6 +4,26 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [e1acf45] - 2026-12-24 15:46:00 IST
+
+- **Progression**: `dac9ffb` --> `3567f9f` --> `e1acf45`
+- **Old Commit Hash**: `dac9ffb` (changelog commit: `3567f9f`)
+- **New Commit Hash**: `e1acf45`
+- **Timestamp (IST)**: `2026-12-24 15:46:00 IST`
+- **Commit Message**: `feat(security): complete prompts 17-24 hardening, privacy, lifecycle, logs, and tests`
+
+### Progression Summary
+Upgraded password hashing to native `node:crypto` **Argon2id** (`m=19456, t=2, p=1`) with legacy `scrypt$` auto-upgrade on login, and added SHA-256-hashed single-use password reset (`POST /api/auth/forgot-password`, `/reset-password`).
+Added CORS allowlist, global + auth rate limiters, `X-Request-Id`, `COOP`/`CORP` headers, DB webroot guard, `PRAGMA secure_delete=ON`/`trusted_schema=OFF`, dotfile/`.sqlite`/`.env` static blocking, and `.env.example` (with `.env` ignored).
+Added `src/privacy.js` (`profileVisibility`, `shareContactOnApply` masking), secure logout (`revoked_tokens`), logout-all (`token_version`), failed-login lockout (`423 Locked`), password-verified account deletion, secret-redacted activity logs (`GET /api/admin/activity-logs`), global loading/retry error handling, and verified all **133/133** `node:test` cases pass in 3.45 s.
+
+### Keylogger Report
+Latest local log file is `setup/keylogger/Windows/logs/2026-12-24__15-02-35.log` (275 bytes, last modified `2026-12-24 15:43:42 IST`).
+It grew by 238 bytes since the previous commit checkpoint (`dac9ffb`, 37 bytes).
+Raw keylog contents were not parsed automatically because `python` is unavailable on this machine.
+
+---
+
 ## [dac9ffb] - 2026-12-24 15:23:00 IST
 
 - **Progression**: `19c37f2` --> `28ba23d` --> `dac9ffb`
