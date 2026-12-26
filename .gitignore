@@ -29,6 +29,16 @@
 **/data/
 **/node_modules/
 
+# Android build artifacts & signing keys (never commit secrets or binaries)
+*.keystore
+*.jks
+*.apk
+*.aab
+*.idsig
+**/android/build/
+**/android/app/src/main/assets/www/
+**/android/app/src/main/res/mipmap-*/
+
 # OS noise
 .DS_Store
 Thumbs.db

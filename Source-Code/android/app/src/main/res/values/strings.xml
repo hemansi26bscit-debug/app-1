@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Jobora</string>
+    <string name="settings_title">Jobora Server URL</string>
+    <string name="settings_hint">https://your-jobora-server.com</string>
+</resources>

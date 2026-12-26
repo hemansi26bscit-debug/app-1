@@ -1,13 +1,15 @@
 {
   "name": "jobora-app",
-  "version": "0.1.0",
-  "description": "Jobora web application with secure user registration backed by Node.js built-in SQLite.",
+  "version": "1.0.0",
+  "description": "Jobora web and Android career portal backed by Node.js built-in SQLite.",
   "private": true,
   "type": "commonjs",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "build:apk": "powershell -ExecutionPolicy Bypass -File android/build-apk.ps1",
+    "verify:prod": "node -e \"const { loadConfig, validateProductionConfig } = require('./src/config'); const issues = validateProductionConfig(loadConfig()); if (issues.length) { console.error(issues.join('\\n')); process.exit(1); } console.log('PRODUCTION_CONFIG_OK');\""
   },
   "engines": {
     "node": ">=22.5.0"

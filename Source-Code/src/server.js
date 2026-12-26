@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 
-const { loadConfig } = require('./config');
+const { loadConfig, validateProductionConfig } = require('./config');
 const { openDatabase } = require('./db');
 const { createAuthService } = require('./authService');
 const { createProfileService } = require('./profileService');
@@ -32,6 +32,7 @@ const MIME_TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
@@ -295,7 +296,7 @@ function createApp(overrides = {}) {
       }
 
     if (req.method === 'GET' && url.pathname === '/api/health') {
-      sendJson(res, 200, { status: 'ok', service: 'jobora-api' });
+      sendJson(res, 200, { status: 'ok', service: 'jobora-api', version: config.version });
       return;
     }
 
@@ -1618,7 +1619,13 @@ function createApp(overrides = {}) {
 
 if (require.main === module) {
   const { server, config, adminSeedReady, close } = createApp();
-  if (config.jwtSecretIsEphemeral) {
+  if (config.nodeEnv === 'production') {
+    const prodIssues = validateProductionConfig(config);
+    if (prodIssues.length > 0) {
+      console.error('[jobora] Production configuration error(s):\n- ' + prodIssues.join('\n- '));
+      process.exit(1);
+    }
+  } else if (config.jwtSecretIsEphemeral) {
     console.warn(
       '[jobora] JWT_SECRET is not set (or shorter than 32 chars); using a random ephemeral secret. Set JWT_SECRET in production.'
     );

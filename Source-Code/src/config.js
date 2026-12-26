@@ -63,7 +63,11 @@ function loadConfig(overrides = {}) {
         }
       : null);
 
+  const nodeEnv = overrides.nodeEnv ?? process.env.NODE_ENV ?? 'development';
+
   return {
+    nodeEnv,
+    version: '1.0.0',
     port,
     host,
     dbPath,
@@ -87,4 +91,21 @@ function loadConfig(overrides = {}) {
   };
 }
 
-module.exports = { loadConfig };
+function validateProductionConfig(config) {
+  const issues = [];
+  if (config.jwtSecretIsEphemeral) {
+    issues.push('JWT_SECRET must be set to a strong secret of at least 32 characters in production.');
+  }
+  if (config.exposeResetToken) {
+    issues.push('DEV_EXPOSE_RESET_TOKEN must be false in production.');
+  }
+  if (config.dbPath === ':memory:') {
+    issues.push('DB_PATH must point to a persistent file outside public/ in production.');
+  }
+  if (config.allowedOrigins.includes('*')) {
+    issues.push('ALLOWED_ORIGINS must not contain wildcard "*" in production.');
+  }
+  return issues;
+}
+
+module.exports = { loadConfig, validateProductionConfig };
