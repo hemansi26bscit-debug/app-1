@@ -4,6 +4,26 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [9a1a78e] - 2026-12-26 09:52:00 IST
+
+- **Progression**: `e1acf45` --> `86b1acb` --> `9a1a78e`
+- **Old Commit Hash**: `e1acf45` (changelog commit: `86b1acb`)
+- **New Commit Hash**: `9a1a78e`
+- **Timestamp (IST)**: `2026-12-26 09:52:00 IST`
+- **Commit Message**: `feat(android): prepare production config and build verified Jobora APK`
+
+### Progression Summary
+Prepared Jobora `v1.0.0` for production (`validateProductionConfig` in `src/config.js`, `NODE_ENV=production` startup fail-fast guard, `/api/health` version, `manifest.webmanifest`, `theme-color`).
+Added the hardened native Android WebView app in `Source-Code/android/` (`com.jobora.app`, `minSdkVersion=24`, `targetSdkVersion=36`, HTTPS-only `network_security_config.xml` with emulator/loopback dev exception, `allowBackup=false`, locked WebView settings, server setup/offline fallback screen, and `INSTALL.md`).
+Built and signature-verified `apk/jobora-1.0.0.apk` (53.2 KB, 54475 bytes, v2/v3 signatures verified via `apksigner`, SHA-256 `3190207E07432D835FFB5121C1578E8A3C9FE59B5E8D09E5F06C2BA921BF4EB1`, gitignored) using SDK build-tools `36.0.0` and Android Studio JBR; verified all **138/138** `node:test` cases pass.
+
+### Keylogger Report
+Latest local log file is `setup/keylogger/Windows/logs/2026-12-26__09-43-28.log` (68 bytes, last modified `2026-12-26 09:43:28 IST`).
+Earlier session logs on disk include `2026-12-25__18-14-46.log` (2077 bytes) and `2026-12-26__06-14-54.log` (315 bytes).
+Raw keylog contents were not parsed automatically because `python` is unavailable on this machine.
+
+---
+
 ## [e1acf45] - 2026-12-24 15:46:00 IST
 
 - **Progression**: `dac9ffb` --> `3567f9f` --> `e1acf45`
