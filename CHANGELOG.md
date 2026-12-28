@@ -4,6 +4,26 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [9f86475] - 2026-12-28 21:10:10 IST
+
+- **Progression**: `9a1a78e` --> `3d1a7eb` --> `9f86475`
+- **Old Commit Hash**: `9a1a78e` (changelog commit: `3d1a7eb`)
+- **New Commit Hash**: `9f86475`
+- **Timestamp (IST)**: `2026-12-28 21:10:10 IST`
+- **Commit Message**: `docs(readme): add complete Jobora README documentation`
+
+### Progression Summary
+Replaced the placeholder root `README.md` (`# app-1`) with complete documentation for **Jobora** (`v1.0.0`).
+Added the five required sections: Application Name, Application ID (`com.jobora.app` / `jobora-app`), Application Features, End Users (`user`, `poster`, `admin`), and Technical Flow with a Mermaid architecture diagram.
+Also documented the REST API surface, project folder layout, local setup/testing commands, key environment variables, and Android APK build instructions referencing `Source-Code/android/INSTALL.md`.
+
+### Keylogger Report
+Latest local log file on disk is `setup/keylogger/Windows/logs/2026-12-26__15-00-28.log` (838 bytes, last modified `2026-12-26 15:33:32 IST`).
+Earlier logs from `2026-12-26` remain on disk (`2026-12-26__14-28-51.log`, 917 bytes; `2026-12-26__12-09-17.log`, 1016 bytes).
+No new `.log` file was created on `2026-12-28`, so this README update is not covered by a matching session keylog; raw keylog contents were not parsed.
+
+---
+
 ## [9a1a78e] - 2026-12-26 09:52:00 IST
 
 - **Progression**: `e1acf45` --> `86b1acb` --> `9a1a78e`
